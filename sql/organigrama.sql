@@ -5,7 +5,8 @@
 --  (los mismos de data.js en el repo ascensos-). Desde esta versión la hoja de
 --  asignaciones ya no pisa regional/zonal (ver sql/asignaciones.sql): cuando
 --  cambie el organigrama se actualiza esta lista y se vuelve a correr.
---  Locales que no están en el portal se crean (zona por localidad).
+--  Locales que no están en el portal se crean (zona por localidad) y cada local
+--  toma el selector de la mayoría de su zonal.
 --
 --  CÓMO EJECUTAR: Supabase → ats-gastronomico → SQL Editor → pegar todo → Run.
 --  Se puede volver a correr sin problema.
@@ -265,5 +266,19 @@ select o.marca, o.local,
   from org_ o
  where not exists (select 1 from seleccion_locales s where s.marca = o.marca and s.local = o.local)
 on conflict (marca, local) do nothing;
+
+-- Selector: cada local toma el selector que tiene la mayoría de los locales de su zonal
+-- (locales nuevos sin selector o que cambiaron de zonal).
+with sel_zonal as (
+    select marca, zonal, mode() within group (order by selector) sel
+      from seleccion_locales
+     where activo and selector is not null and zonal is not null
+       and marca in ('Sabores Express', 'Hamburguesas Extremas')
+     group by marca, zonal
+)
+update seleccion_locales s set selector = z.sel
+  from sel_zonal z
+ where s.activo and s.marca = z.marca and s.zonal = z.zonal
+   and s.selector is distinct from z.sel;
 
 commit;
