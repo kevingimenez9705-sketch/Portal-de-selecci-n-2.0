@@ -132,6 +132,7 @@ insert into public.cumplimiento_planilla (mes, semana, semana_txt, selector, env
 
 -- Cumplimiento unificado desde un mes (por defecto nov 2026, cuando arrancó el portal):
 -- vacantes del portal por semana de carga y selector (completadas = COMUNICADO o Cerrada/Finalizada,
+-- la semana cuenta entera para el mes que tiene más días, el de su jueves: la del 30/11 al 06/12 es de diciembre,
 -- sin Canceladas ni locales EXCEDIDO, igual que la batería) + las semanas cargadas en la planilla (se suman, p. ej. la cuarta semana de nov del Excel).
 create or replace function public.cumplimiento_vivo(desde text default '2026-11')
 returns jsonb language sql stable security definer set search_path = public as $$
@@ -141,7 +142,7 @@ returns jsonb language sql stable security definer set search_path = public as $
     from seleccion_busquedas
     where creado is not null and coalesce(status, '') <> 'Cancelada' and coalesce(estado_nomina, '') <> 'EXCEDIDO'
   ), bp as (
-    select to_char(d, 'YYYY-MM') mes, date_trunc('week', d)::date semana, sel,
+    select to_char(date_trunc('week', d)::date + 3, 'YYYY-MM') mes, date_trunc('week', d)::date semana, sel,
            count(*) filter (where hecha)::int env, count(*)::int tot
     from b group by 1, 2, 3
   ), pl as (
@@ -164,3 +165,29 @@ returns jsonb language sql stable security definer set search_path = public as $
 $$;
 revoke all on function public.cumplimiento_vivo(text) from public;
 grant execute on function public.cumplimiento_vivo(text) to anon, authenticated;
+
+-- Altas en vivo para Tortuguitas (desde dic 2026; hasta nov salen de data.js / informe_anual):
+-- alta = vacante en COMUNICADO (ingresó) con primer día cargado. El mes sigue la misma regla de la semana
+-- (el de su jueves: un ingreso del 30/11 es de diciembre). Sin datos personales: solo selector, regional,
+-- zonal, local (sin el prefijo de marca, como en data.js), fecha de ingreso, mes y marca. Presentismo
+-- día 1 queda en null (El Dojo no lo registra).
+create or replace function public.altas_vivo(desde text default '2026-12')
+returns jsonb language sql stable security definer set search_path = public as $$
+  with b as (
+    select ingreso, to_char(date_trunc('week', ingreso)::date + 3, 'YYYY-MM') mes,
+           initcap(split_part(trim(coalesce(selector, '')), ' ', 1)) sel,
+           upper(trim(coalesce(regional, ''))) regional, upper(trim(coalesce(zonal, ''))) zonal,
+           upper(trim(regexp_replace(regexp_replace(coalesce(local, ''),
+             '^\s*APERTURA\s+(HAMBURGUESAS\s+)?(EXTREM\s?AS|SABORES)(\s+EXPRESS)?\s+', 'APER ', 'i'),
+             '^\s*(HAMBURGUESAS\s+)?(EXTREM\s?AS|SABORES)(\s+EXPRESS)?\s+', '', 'i'))) local,
+           case when upper(coalesce(marca, '')) like '%EXTREM%' then 'Extremas'
+                when upper(coalesce(marca, '')) like '%SABOR%' then 'Sabores' else coalesce(marca, '') end marca
+    from seleccion_busquedas
+    where estado = 'COMUNICADO' and ingreso is not null
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('selector', sel, 'regional', regional, 'zonal', zonal, 'local', local,
+      'fecha', ingreso, 'mes', mes, 'presente', null, 'marca', marca) order by ingreso, sel), '[]'::jsonb)
+  from b where mes >= desde;
+$$;
+revoke all on function public.altas_vivo(text) from public;
+grant execute on function public.altas_vivo(text) to anon, authenticated;
