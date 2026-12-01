@@ -5,7 +5,8 @@
 --  ("Solicitudes y Asignaciones | Sabores / Extremas", pestaña SOLICITUDES -
 --  GENERAL: A = selector, B = GR, C = GZ, D = local, V = estado de nómina) y
 --  llama a seleccion_asignaciones_sync. La hoja es la fuente del Mapa:
---   · Regional (GR) y zonal (GZ): siempre los de la hoja.
+--   · Regional (GR) y zonal (GZ): la hoja solo los pone en locales nuevos o sin asignar.
+--     Desde el 01/12/2026 manda el organigrama oficial (sql/organigrama.sql): la hoja ya no los pisa.
 --   · Local de la hoja que no está en el portal → se crea (zona por localidad).
 --   · Local que no está en la hoja → sigue en el Mapa con "No está en la hoja" (en_hoja viejo o vacío).
 --   · Selector y nómina se pisan solo cuando CAMBIAN en la hoja: lo que se
@@ -114,10 +115,11 @@ begin
 
         select * into l from seleccion_locales where id = r.loc_id;
         vistos := vistos || l.id;
-        -- Regional y zonal: siempre los de la hoja. Selector y nómina: solo si cambiaron en la hoja.
+        -- Regional y zonal: los del organigrama (sql/organigrama.sql); la hoja solo completa los vacíos.
+        -- Selector y nómina: solo si cambiaron en la hoja.
         vieja := coalesce(l.asignacion_hoja, '{}');
-        v_reg := coalesce(nueva->>'regional', l.regional);
-        v_zon := coalesce(nueva->>'zonal', l.zonal);
+        v_reg := coalesce(l.regional, nueva->>'regional');
+        v_zon := coalesce(l.zonal, nueva->>'zonal');
         if nueva = vieja and v_reg is not distinct from l.regional and v_zon is not distinct from l.zonal and l.activo then
             sin_cambios := sin_cambios + 1;
             continue;
