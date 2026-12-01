@@ -169,7 +169,10 @@ function tablaSemanas(subset, semanas, marcas, elegida, plSem = []) {
 const MESES_TXT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const etiquetaMes = m => `${MESES_TXT[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 const nombreSelector = s => String(s || 'Sin dato').trim().toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
-const mesDe = b => String(b.creado ? fechaLocalISO(new Date(b.creado)) : b.inicio || '').slice(0, 7);
+// Mes de una vacante = el de su semana. Una semana que cruza de mes cuenta entera para el mes que tiene más
+// días (el del jueves): la del 30/11 al 06/12 es de diciembre aunque las vacantes se hayan cargado el lunes 30/11.
+const mesDeSemana = lunes => { const [y, m, d] = lunes.split('-').map(Number); return fechaLocalISO(new Date(y, m - 1, d + 3)).slice(0, 7); };
+const mesDe = b => { const s = semanaDe(b); return s ? mesDeSemana(s) : ''; };
 function tablaMeses(todas, pl) {
     const datos = {};   // mes → selector → [hechas, total]
     const sumar = (mes, sel, h, t) => { const m = datos[mes] = datos[mes] || {}; const x = m[sel] = m[sel] || [0, 0]; x[0] += h; x[1] += t; };
