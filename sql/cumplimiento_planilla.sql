@@ -132,6 +132,7 @@ insert into public.cumplimiento_planilla (mes, semana, semana_txt, selector, env
 
 -- Cumplimiento unificado desde un mes (por defecto nov 2026, cuando arrancó el portal):
 -- vacantes del portal por semana de carga y selector (completadas = COMUNICADO o Cerrada/Finalizada,
+-- la semana cuenta entera para el mes que tiene más días, el de su jueves: la del 30/11 al 06/12 es de diciembre,
 -- sin Canceladas ni locales EXCEDIDO, igual que la batería) + las semanas cargadas en la planilla (se suman, p. ej. la cuarta semana de nov del Excel).
 create or replace function public.cumplimiento_vivo(desde text default '2026-11')
 returns jsonb language sql stable security definer set search_path = public as $$
@@ -141,7 +142,7 @@ returns jsonb language sql stable security definer set search_path = public as $
     from seleccion_busquedas
     where creado is not null and coalesce(status, '') <> 'Cancelada' and coalesce(estado_nomina, '') <> 'EXCEDIDO'
   ), bp as (
-    select to_char(d, 'YYYY-MM') mes, date_trunc('week', d)::date semana, sel,
+    select to_char(date_trunc('week', d)::date + 3, 'YYYY-MM') mes, date_trunc('week', d)::date semana, sel,
            count(*) filter (where hecha)::int env, count(*)::int tot
     from b group by 1, 2, 3
   ), pl as (
