@@ -11,6 +11,8 @@
 --     vacante pasa a APROBADO ZONAL / RECHAZADO ZONAL. Si cambió PUESTO u
 --     HORARIO se copian; sus OBSERVACIONES quedan en el historial.
 --   - Solo se tocan vacantes que siguen en ENVIADO A ZONAL.
+--   - El REGIONAL de la vacante sale del Mapa de equipos al crearla y al
+--     enviarla al zonal (sql/vacantes_desde_mapa.sql).
 --   - RECHAZADO ZONAL bloquea a la persona (BLOQUEADOS) y la saca de BASE DE
 --     DATOS: ver sql/rechazado_zonal.sql.
 --
