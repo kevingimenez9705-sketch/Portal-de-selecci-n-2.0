@@ -197,6 +197,7 @@ insert into org_ values
   ('Hamburguesas Extremas', 'EXTREMAS GLEW', 'FACUNDO ARAMBURO', 'MARIANELA MAZZEO'),
   ('Hamburguesas Extremas', 'EXTREMAS LANUS', 'FACUNDO ARAMBURO', 'MARIANELA MAZZEO'),
   ('Hamburguesas Extremas', 'EXTREMAS ADROGUE', 'FACUNDO ARAMBURO', 'MARIANELA MAZZEO'),
+  ('Hamburguesas Extremas', 'EXTREMAS LEZAMA', 'FACUNDO ARAMBURO', 'MARIANELA MAZZEO'),   -- local nuevo (02/12/2026)
   ('Hamburguesas Extremas', 'EXTREMAS FLORIDA', 'FACUNDO ARAMBURO', 'ALEJANDRA GERVAN'),
   ('Hamburguesas Extremas', 'EXTREMAS TUCUMAN', 'FACUNDO ARAMBURO', 'ALEJANDRA GERVAN'),
   ('Hamburguesas Extremas', 'EXTREMAS SOLANO', 'FACUNDO ARAMBURO', 'ALEJANDRA GERVAN'),

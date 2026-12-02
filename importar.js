@@ -153,7 +153,10 @@ function revisarImportacion(filasExcel) {
         const nomina = nominaDe(celda(r, pos.nomina));
         importLocales.set(nLocal, { local, regional: gr, zonal: gz, estado_nomina: nomina || null });
         if (nomina) nominaLocal.set(nLocal, { estado: nomina, detalle: col => detalleDe(r, col) });
-        const previos = datosPrevios(local, gz);
+        // Regional y zonal: los del Mapa de equipos (organigrama); la planilla solo si el local no está en el Mapa
+        const enMapa = localDe(local);
+        const reg = enMapa?.regional || gr, zon = enMapa?.zonal || gz;
+        const previos = datosPrevios(local, zon);
         if (!PERFILES_SOLICITUD.some(p => (parseInt(celda(r, pos.perfiles[p.col])) || 0) > 0)) importSalteados.push({ local, motivo: 'No pide perfiles' });
         PERFILES_SOLICITUD.forEach(p => {
             const pedidas = parseInt(celda(r, pos.perfiles[p.col])) || 0;
@@ -162,7 +165,7 @@ function revisarImportacion(filasExcel) {
             // EXCEDIDO: no se crea salvo que se marque a mano "Falta completar" (excepciones)
             const excedido = nomina === 'EXCEDIDO';
             importLineas.push({
-                usar: !excedido, excedido, faltaCompletar: false, local, regional: gr, zonal: gz, notas: obs, puesto: p.puesto, perfil: p.col,
+                usar: !excedido, excedido, faltaCompletar: false, local, regional: reg, zonal: zon, notas: obs, puesto: p.puesto, perfil: p.col,
                 marca: marcaDeLocal(local, marcaDefecto), selector: previos.selector, zona: previos.zona || infoLocal(local)?.zona || '',
                 estado_nomina: nomina || null, nomina_detalle: nomina ? detalleDe(r, p.col) || null : null,
                 pedidas, abiertas, crear: Math.max(0, pedidas - abiertas)
@@ -276,15 +279,16 @@ function actualizarBotonImportar() {
         + (act ? ` Además se actualiza la nómina de ${act} vacante${act === 1 ? '' : 's'} abierta${act === 1 ? '' : 's'}.` : '');
 }
 
-// El Mapa de equipos toma de la planilla el regional, el zonal y la nómina de cada local
+// El Mapa de equipos toma de la planilla la nómina de cada local. Regional y zonal los manda el
+// organigrama (sql/organigrama.sql): la planilla solo completa los que falten.
 async function actualizarMapaDesdeImport() {
     const cambios = [];
     importLocales.forEach(x => {
         const l = localDe(x.local);
         if (!l) return;
         const upd = {};
-        if (x.regional && x.regional !== l.regional) upd.regional = x.regional;
-        if (x.zonal && x.zonal !== l.zonal) upd.zonal = x.zonal;
+        if (x.regional && !l.regional) upd.regional = x.regional;
+        if (x.zonal && !l.zonal) upd.zonal = x.zonal;
         if (x.estado_nomina && x.estado_nomina !== l.estado_nomina) upd.estado_nomina = x.estado_nomina;
         if (Object.keys(upd).length) cambios.push({ l, upd });
     });
