@@ -27,7 +27,7 @@ update public.seleccion_locales
 -- Regional y zonal del local según el Mapa de equipos
 create or replace function public.seleccion_mapa_local_(p_marca text, p_local text, p_regional text default null, p_zonal text default null)
 returns table (regional text, zonal text)
-language sql stable set search_path = public as $$
+language sql stable security definer set search_path = public as $$   -- definer: usa seleccion_norm_ (cerrada al público)
     select l.regional, l.zonal
       from seleccion_locales l
      where l.marca = p_marca and nullif(trim(l.regional), '') is not null
@@ -41,7 +41,7 @@ language sql stable set search_path = public as $$
 $$;
 
 create or replace function public.seleccion_busquedas_mapa_() returns trigger
-language plpgsql set search_path = public as $$
+language plpgsql security definer set search_path = public as $$   -- definer: el portal entra como anon y seleccion_norm_ está cerrada al público
 declare
     m record;
     v_clave text;
@@ -72,3 +72,7 @@ drop trigger if exists seleccion_busquedas_mapa on public.seleccion_busquedas;
 create trigger seleccion_busquedas_mapa
     before insert or update of estado, local, marca on public.seleccion_busquedas
     for each row execute function public.seleccion_busquedas_mapa_();
+
+-- Ayudantes internos: solo el trigger los usa
+revoke execute on function public.seleccion_mapa_local_(text, text, text, text) from public, anon, authenticated;
+revoke execute on function public.seleccion_busquedas_mapa_() from public, anon, authenticated;
