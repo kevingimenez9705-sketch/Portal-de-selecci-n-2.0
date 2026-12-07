@@ -187,6 +187,8 @@ returns jsonb language sql stable security definer set search_path = public as $
                 when upper(coalesce(marca, '')) like '%SABOR%' then 'Sabores' else coalesce(marca, '') end marca
     from seleccion_busquedas
     where estado = 'COMUNICADO' and ingreso is not null
+      -- solo semanas cerradas: las altas de la semana en curso entran el lunes siguiente
+      and date_trunc('week', ingreso)::date + 7 <= (now() at time zone 'America/Argentina/Buenos_Aires')::date
   )
   select coalesce(jsonb_agg(jsonb_build_object('selector', sel, 'regional', regional, 'zonal', zonal, 'local', local,
       'fecha', ingreso, 'mes', mes, 'presente', null, 'marca', marca) order by ingreso, sel), '[]'::jsonb)
