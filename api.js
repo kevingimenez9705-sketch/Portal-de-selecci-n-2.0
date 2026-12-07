@@ -45,7 +45,7 @@ function msgError(error) {
     if (code === '42P01' || code === 'PGRST205' || /does not exist|Could not find the table/i.test(m)) return 'faltan crear las tablas del portal en Supabase (sql/portal_seleccion.sql)';
     if (code === 'PGRST202' || /seleccion_codigo_ok/.test(m)) return 'falta configurar el código del equipo en Supabase (sql/codigo_equipo.sql)';
     if (code === '42501' || /row-level security/i.test(m)) return 'el código del equipo no es válido (¿lo cambiaron?). Tocá Salir y volvé a ingresarlo';
-    if (code === '23505') return 'ya existe un registro igual (DNI o postulante repetido)';
+    if (code === '23505') return /numero/i.test(m + (error?.details || '')) ? 'el número de vacante ya existe (correr sql/numero_vacante_libre.sql)' : 'ya existe un registro igual (DNI o postulante repetido)';
     if (code === 'PGRST204' || /column .* (does not exist|of .* in the schema cache)/i.test(m)) return `faltan columnas nuevas en Supabase (correr sql/${/estado_nomina|nomina_detalle|foto_url/.test(m) ? 'nomina_y_fotos' : /seleccion_postulantes/.test(m) ? 'sync_base_drive' : 'solicitud_tal_cual'}.sql)`;
     if (/abort|timeout|57014/i.test(m + code)) return 'la consulta tardó demasiado';
     return m;
