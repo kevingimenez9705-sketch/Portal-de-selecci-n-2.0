@@ -3,10 +3,12 @@
 -- El default ahora saltea los números ya usados.
 create or replace function public.seleccion_numero_libre_()
 returns text language plpgsql volatile security definer set search_path = public as $$
-declare v text;
+declare n bigint; v text;
 begin
     loop
-        v := 'SEL-' || lpad(nextval('public.seleccion_busquedas_numero_seq')::text, 3, '0');
+        n := nextval('public.seleccion_busquedas_numero_seq');
+        -- lpad(x, 3) corta a 3 dígitos: pasado el 999 generaba SEL-100, SEL-101… repetidos
+        v := 'SEL-' || lpad(n::text, greatest(3, length(n::text)), '0');
         exit when not exists (select 1 from public.seleccion_busquedas where numero = v);
     end loop;
     return v;
