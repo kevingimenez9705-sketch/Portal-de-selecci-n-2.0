@@ -133,7 +133,7 @@ insert into public.cumplimiento_planilla (mes, semana, semana_txt, selector, env
 -- Cumplimiento unificado desde un mes (por defecto nov 2026, cuando arrancó el portal):
 -- vacantes del portal por semana de carga y selector (completadas = COMUNICADO o Cerrada/Finalizada,
 -- la semana cuenta entera para el mes que tiene más días, el de su jueves: la del 30/11 al 06/12 es de diciembre,
--- sin Canceladas ni locales EXCEDIDO, igual que la batería) + las semanas cargadas en la planilla (se suman, p. ej. la cuarta semana de nov del Excel).
+-- sin Canceladas ni locales EXCEDIDO, igual que la batería; solo semanas ya cerradas, la en curso entra el lunes siguiente) + las semanas cargadas en la planilla (se suman, p. ej. la cuarta semana de nov del Excel).
 create or replace function public.cumplimiento_vivo(desde text default '2026-11')
 returns jsonb language sql stable security definer set search_path = public as $$
   with b as (
@@ -144,7 +144,10 @@ returns jsonb language sql stable security definer set search_path = public as $
   ), bp as (
     select to_char(date_trunc('week', d)::date + 3, 'YYYY-MM') mes, date_trunc('week', d)::date semana, sel,
            count(*) filter (where hecha)::int env, count(*)::int tot
-    from b group by 1, 2, 3
+    from b
+    -- solo semanas cerradas: la semana en curso entra recién el lunes siguiente
+    where date_trunc('week', d)::date + 7 <= (now() at time zone 'America/Argentina/Buenos_Aires')::date
+    group by 1, 2, 3
   ), pl as (
     select p.mes, p.semana, p.semana_txt, initcap(trim(p.selector)) sel, p.enviados env, p.total tot
     from cumplimiento_planilla p
