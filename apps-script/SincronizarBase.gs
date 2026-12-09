@@ -11,8 +11,9 @@
         vacíos; lo editado en el portal no se pisa.
       - Queda "Bloqueado" quien NO está interesado en la propuesta o figura ACTIVO
         en BLOQUEADOS (los bloqueos por documentación incompleta ya no cuentan).
-      - Rechazados por el zonal (ACTIVO en BLOQUEADOS con motivo RECHAZADO ZONAL,
-        lo agrega el portal solo): sus filas se sacan de BASE DE DATOS.
+      - Aprobados o rechazados por el zonal e ingresados (ACTIVO en BLOQUEADOS con
+        motivo APROBADO ZONAL, RECHAZADO ZONAL o INGRESÓ, lo agrega el portal solo,
+        salvo que el equipo elija "Dejar en base"): sus filas se sacan de BASE DE DATOS.
    3. BLOQUEADOS → portal (la página los usa para no dejar pasar a nadie bloqueado).
    4. Proceso de Ingreso → portal (botón "Datos de ingreso" de Vacantes).
    5. Zonales (como Zonales.gs): las vacantes de Extremas que en el portal están en
@@ -20,8 +21,9 @@
       (pestaña HOJAS ZONALES: REGIONAL | LINK). Cuando el zonal pone APROBADO o
       DESAPROBADO, la vacante pasa a APROBADO ZONAL / RECHAZADO ZONAL; si cambió
       PUESTO u HORARIO se copian, y sus OBSERVACIONES quedan en el historial.
-      El RECHAZADO ZONAL deja a la persona Bloqueada (sql/rechazado_zonal.sql): en
-      la próxima vuelta pasa a BLOQUEADOS y sale de BASE DE DATOS.
+      APROBADO ZONAL, RECHAZADO ZONAL y COMUNICADO dejan a la persona Bloqueada
+      (sql/bloqueo_por_vacante.sql): en la próxima vuelta pasa a BLOQUEADOS y sale
+      de BASE DE DATOS, salvo que el equipo elija "Dejar en base" en el portal.
    6. Onboarding (como Onboarding.gs): las citaciones que se piden en el portal
       (panel "Zonal y onboarding") salen con el mismo mail de bienvenida y el
       botón "Confirmo asistencia"; la vacante pasa a CITADO. Si algo falta
@@ -353,10 +355,10 @@ var PortalSync = (function () {
         const fuera = {};
         quitar.forEach(function (i) { fuera[i] = true; });
         valores = valores.filter(function (_, i) { return !fuera[i]; });
-        aviso = 'Rechazados por el zonal: ' + quitar.length + ' filas fuera de ' + SYNC.HOJA_BASE + ' (quedan en ' + SYNC.HOJA_BLOQUEADOS + ').\n';
+        aviso = 'Aprobados, rechazados o ingresados: ' + quitar.length + ' filas fuera de ' + SYNC.HOJA_BASE + ' (quedan en ' + SYNC.HOJA_BLOQUEADOS + ').\n';
       } catch (err) {
         // Si no se pueden borrar (hoja protegida, filtro…), igual viajan como Bloqueado
-        aviso = 'Rechazados por el zonal: no pude sacar ' + quitar.length + ' filas de ' + SYNC.HOJA_BASE + ': ' + String((err && err.message) || err).slice(0, 120) + '\n';
+        aviso = 'Aprobados, rechazados o ingresados: no pude sacar ' + quitar.length + ' filas de ' + SYNC.HOJA_BASE + ': ' + String((err && err.message) || err).slice(0, 120) + '\n';
       }
     }
     const filas = filasDeLaBase_(valores, bloq);
@@ -369,8 +371,8 @@ var PortalSync = (function () {
       total.sin_cambios + ' sin cambios, ' + total.omitidas + ' omitidas (sin nombre o sin DNI/email).';
   }
 
-  // Índices (de valores) de las filas de BASE DE DATOS cuya persona fue rechazada por el zonal
-  // (figura ACTIVA en BLOQUEADOS con motivo RECHAZADO ZONAL, por DNI o mail)
+  // Índices (de valores) de las filas de BASE DE DATOS cuya persona fue aprobada o rechazada por el zonal
+  // o ingresó (figura ACTIVA en BLOQUEADOS con motivo APROBADO ZONAL, RECHAZADO ZONAL o INGRESÓ, por DNI o mail)
   function filasRechazadasZonal_(valores, bloq) {
     const r = bloq.rechazadosZonal;
     if (valores.length < 2 || (!Object.keys(r.dnis).length && !Object.keys(r.emails).length)) return [];
@@ -452,7 +454,7 @@ var PortalSync = (function () {
   }
 
   // DNIs y mails de la pestaña BLOQUEADOS con ACTIVO = SÍ (menos los bloqueos por documentación incompleta).
-  // rechazadosZonal: los que además tienen motivo RECHAZADO ZONAL (se sacan de BASE DE DATOS).
+  // rechazadosZonal: los que además tienen motivo APROBADO ZONAL, RECHAZADO ZONAL o INGRESÓ (se sacan de BASE DE DATOS).
   function bloqueados_(libro) {
     const res = { dnis: {}, emails: {}, rechazadosZonal: { dnis: {}, emails: {} } };
     const hoja = libro.getSheetByName(SYNC.HOJA_BLOQUEADOS);
@@ -470,7 +472,10 @@ var PortalSync = (function () {
       if (dni) res.dnis[dni] = true;
       if (mail) res.emails[mail] = true;
       const motivo = cMotivo === -1 ? '' : normalizar_(v[cMotivo]);
-      if (motivo.indexOf('rechaz') !== -1 && motivo.indexOf('zonal') !== -1) {
+      // Bloqueos que pone el portal al pasar la vacante a APROBADO ZONAL, RECHAZADO ZONAL o COMUNICADO
+      // (sql/bloqueo_por_vacante.sql): esas personas salen de BASE DE DATOS
+      if (((motivo.indexOf('rechaz') !== -1 || motivo.indexOf('aprob') !== -1) && motivo.indexOf('zonal') !== -1) ||
+          motivo.indexOf('ingres') === 0) {
         if (dni) res.rechazadosZonal.dnis[dni.replace(/^0+/, '')] = true;
         if (mail) res.rechazadosZonal.emails[mail] = true;
       }
