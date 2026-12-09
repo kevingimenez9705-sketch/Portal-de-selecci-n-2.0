@@ -335,13 +335,14 @@ async function cambiarEstado(b, estado) {
     } else toast('Estado: ' + (estado || 'sin estado') + ' ✓');
 
     // Aprobado, rechazado por el zonal o ingresó: Supabase ya bloqueó a la persona (pasa a BLOQUEADOS
-    // y sale de BASE DE DATOS, sql/bloqueo_por_vacante.sql). Se pregunta si el equipo la deja en la base.
+    // y sale de BASE DE DATOS, sql/bloqueo_por_vacante.sql). Con RECHAZADO ZONAL o COMUNICADO se pregunta
+    // si el equipo la deja en la base; APROBADO ZONAL queda bloqueado sin preguntar.
     // Con RECHAZADO ZONAL, después se ofrece liberar la vacante para colocar a otro.
     if (ESTADOS_BLOQUEAN.includes(estado) && tienePersona(row)) {
         const nombre = nombreCompleto(row) || 'La persona';
         await recargarPostulantes();
         let bloqueado = personaBloqueada(row) !== false;
-        if (bloqueado && await confirmar(`${nombre} pasa a BLOQUEADOS y sale de la base (${estado}). ¿O la dejás en la base para otras vacantes?`, 'Dejar en base', 'Bloquear')) {
+        if (bloqueado && estado !== 'APROBADO ZONAL' && await confirmar(`${nombre} pasa a BLOQUEADOS y sale de la base (${estado}). ¿O la dejás en la base para otras vacantes?`, 'Dejar en base', 'Bloquear')) {
             bloqueado = !(await dejarEnBase(row.id, false));
         }
         refreshView();
@@ -500,7 +501,10 @@ async function colocarEnVacante(postulanteId, busquedaId) {
     if (tienePersona(b) && !(await confirmar(`La vacante ${b.numero} ya tiene a ${nombreCompleto(b) || 'alguien'} cargado. ¿Reemplazarlo por ${nombrePostulante(p)}? El anterior queda en el historial.`, 'Reemplazar'))) return false;
     const otra = vacanteDe(postulanteId);
     if (otra && otra.id !== busquedaId && !(await confirmar(`${nombrePostulante(p)} ya está en ${otra.numero} (${otra.local}). ¿Colocarlo igual en ${b.numero}?`))) return false;
-    if (tienePersona(b)) await registrarSalida(b, 'Reemplazado');
+    if (tienePersona(b)) {
+        await asegurarBloqueoAprobado(b);
+        await registrarSalida(b, 'Reemplazado');
+    }
     const update = {
         postulante_id: p.id, nombre: p.nombre, apellido: p.apellido || null, email: p.email || null, tel: p.telefono || null,
         fecha_nacimiento: p.fecha_nacimiento || null, dni: p.dni || null, localidad: p.localidad || null,
@@ -518,6 +522,15 @@ async function colocarEnVacante(postulanteId, busquedaId) {
     return true;
 }
 
+// Aprobado por el zonal y no se avanza (se libera o se reemplaza): queda en BLOQUEADOS sin preguntar,
+// aunque antes lo hayan dejado en la base.
+async function asegurarBloqueoAprobado(b) {
+    if (b.estado !== 'APROBADO ZONAL' || (personaBloqueada(b) && !b.dejar_en_base)) return;
+    const { data, error } = await sb.rpc('seleccion_vacante_bloquear', { p_id: b.id });
+    if (error || !data?.ok) toast(`No se pudo pasar a ${nombreCompleto(b) || 'la persona'} a BLOQUEADOS: ${error ? msgError(error) : 'faltan DNI, CUIL, mail o teléfono'}`, true);
+    else await recargarPostulantes();
+}
+
 // Deja constancia en el historial de quién estaba y en qué estado quedó
 async function registrarSalida(b, motivo) {
     const quien = nombreCompleto(b) || 'Sin nombre';
@@ -528,8 +541,10 @@ async function registrarSalida(b, motivo) {
 async function liberarVacante(id, sinPreguntar = false) {
     const b = busquedas.find(x => x.id === id);
     if (!b || !tienePersona(b)) return;
-    const vuelve = personaBloqueada(b) ? 'sigue bloqueado (está en BLOQUEADOS)' : 'vuelve a la base como disponible';
+    const vuelve = b.estado === 'APROBADO ZONAL' ? 'queda bloqueado (aprobado por el zonal: pasa a BLOQUEADOS)'
+        : personaBloqueada(b) ? 'sigue bloqueado (está en BLOQUEADOS)' : 'vuelve a la base como disponible';
     if (!sinPreguntar && !(await confirmar(`¿Sacar a ${nombreCompleto(b) || 'la persona'} de la vacante ${b.numero}? Queda en el historial y ${vuelve}.`, 'Liberar'))) return;
+    await asegurarBloqueoAprobado(b);
     await registrarSalida(b, b.estado === 'RECHAZADO ZONAL' ? 'Rechazado por el zonal' : 'Liberado');
     const update = { postulante_id: null, estado: null, fecha_estado: null, fecha_citacion: null, hora_citacion: null };
     CAMPOS_PERSONA.forEach(f => update[f] = null);
