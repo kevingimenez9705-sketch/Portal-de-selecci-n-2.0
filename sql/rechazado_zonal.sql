@@ -1,4 +1,6 @@
 -- ══════════════════════════════════════════════════════════════════════════
+--  REEMPLAZADO por sql/bloqueo_por_vacante.sql (aprobado, rechazado o ingresado → bloqueado,
+--  en las dos marcas, salvo "Dejar en base"). No volver a correr este archivo: pisaría el trigger nuevo.
 --  Rechazado por el zonal → la persona queda BLOQUEADA y sale de BASE DE DATOS
 -- ──────────────────────────────────────────────────────────────────────────
 --  EXTREMAS: cuando una vacante pasa a RECHAZADO ZONAL (respuesta del zonal en
