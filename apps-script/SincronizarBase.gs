@@ -11,9 +11,10 @@
         vacíos; lo editado en el portal no se pisa.
       - Queda "Bloqueado" quien NO está interesado en la propuesta o figura ACTIVO
         en BLOQUEADOS (los bloqueos por documentación incompleta ya no cuentan).
-      - Aprobados o rechazados por el zonal e ingresados (ACTIVO en BLOQUEADOS con
-        motivo APROBADO ZONAL, RECHAZADO ZONAL o INGRESÓ, lo agrega el portal solo,
-        salvo que el equipo elija "Dejar en base"): sus filas se sacan de BASE DE DATOS.
+      - Rechazados por el zonal, ingresados y los que no avanzan (ACTIVO en BLOQUEADOS
+        con motivo RECHAZADO ZONAL, INGRESÓ o NO AVANZA, lo agrega el portal):
+        sus filas se sacan de BASE DE DATOS.
+      - Desbloqueos que pide el portal ("Dejar en base"): ACTIVO = NO en BLOQUEADOS.
    3. BLOQUEADOS → portal (la página los usa para no dejar pasar a nadie bloqueado).
    4. Proceso de Ingreso → portal (botón "Datos de ingreso" de Vacantes).
    5. Zonales (como Zonales.gs): las vacantes de Extremas que en el portal están en
@@ -21,9 +22,9 @@
       (pestaña HOJAS ZONALES: REGIONAL | LINK). Cuando el zonal pone APROBADO o
       DESAPROBADO, la vacante pasa a APROBADO ZONAL / RECHAZADO ZONAL; si cambió
       PUESTO u HORARIO se copian, y sus OBSERVACIONES quedan en el historial.
-      APROBADO ZONAL, RECHAZADO ZONAL y COMUNICADO dejan a la persona Bloqueada
-      (sql/bloqueo_por_vacante.sql): en la próxima vuelta pasa a BLOQUEADOS y sale
-      de BASE DE DATOS, salvo que el equipo elija "Dejar en base" en el portal.
+      RECHAZADO ZONAL deja a la persona Bloqueada (sql/bloqueo_salida_vacante.sql):
+      en la próxima vuelta pasa a BLOQUEADOS y sale de BASE DE DATOS, salvo que el
+      equipo elija "Dejar en base" en el portal.
    6. Onboarding (como Onboarding.gs): las citaciones que se piden en el portal
       (panel "Zonal y onboarding") salen con el mismo mail de bienvenida y el
       botón "Confirmo asistencia"; la vacante pasa a CITADO. Si algo falta
@@ -186,6 +187,7 @@ var PortalSync = (function () {
       const resumen = [
         paginaAPlanilla_(libro, codigo),     // primero: así lo nuevo ya viaja en los pasos siguientes
         baseAlPortal_(libro, codigo),
+        desbloqueosEnPlanilla_(libro, codigo),  // antes de traer BLOQUEADOS: así llegan ya con ACTIVO = NO
         bloqueadosAlPortal_(libro, codigo),
         ingresoAlPortal_(libro, codigo),
         solicitudesAlPortal_(libro, codigo),  // antes de zonales y onboarding: así lo nuevo de la hoja sigue el circuito
@@ -454,7 +456,7 @@ var PortalSync = (function () {
   }
 
   // DNIs y mails de la pestaña BLOQUEADOS con ACTIVO = SÍ (menos los bloqueos por documentación incompleta).
-  // rechazadosZonal: los que además tienen motivo APROBADO ZONAL, RECHAZADO ZONAL o INGRESÓ (se sacan de BASE DE DATOS).
+  // rechazadosZonal: los que además tienen motivo RECHAZADO ZONAL, INGRESÓ o NO AVANZA (se sacan de BASE DE DATOS).
   function bloqueados_(libro) {
     const res = { dnis: {}, emails: {}, rechazadosZonal: { dnis: {}, emails: {} } };
     const hoja = libro.getSheetByName(SYNC.HOJA_BLOQUEADOS);
@@ -472,10 +474,10 @@ var PortalSync = (function () {
       if (dni) res.dnis[dni] = true;
       if (mail) res.emails[mail] = true;
       const motivo = cMotivo === -1 ? '' : normalizar_(v[cMotivo]);
-      // Bloqueos que pone el portal al pasar la vacante a APROBADO ZONAL, RECHAZADO ZONAL o COMUNICADO
-      // (sql/bloqueo_por_vacante.sql): esas personas salen de BASE DE DATOS
-      if (((motivo.indexOf('rechaz') !== -1 || motivo.indexOf('aprob') !== -1) && motivo.indexOf('zonal') !== -1) ||
-          motivo.indexOf('ingres') === 0) {
+      // Bloqueos que pone el portal por una vacante (RECHAZADO ZONAL, INGRESÓ al cerrar la semana del
+      // COMUNICADO, NO AVANZA al liberar o reemplazar): esas personas salen de BASE DE DATOS
+      if ((motivo.indexOf('rechaz') !== -1 && motivo.indexOf('zonal') !== -1) ||
+          motivo.indexOf('ingres') === 0 || motivo.indexOf('no avanza') === 0) {
         if (dni) res.rechazadosZonal.dnis[dni.replace(/^0+/, '')] = true;
         if (mail) res.rechazadosZonal.emails[mail] = true;
       }
@@ -494,6 +496,39 @@ var PortalSync = (function () {
     const filas = filasDeBloqueados_(hoja.getDataRange().getValues());
     const r = llamarPortal_('seleccion_sync_bloqueados', { filas: filas }, codigo) || {};
     return 'Bloqueados → portal: ' + (r.bloqueados || 0) + '.';
+  }
+
+  // Desbloqueos pedidos por el portal ("Dejar en base", o reglas que cambiaron): en las filas de
+  // BLOQUEADOS de esa persona (DNI, CUIL, mail o teléfono) cuyo motivo empieza con alguno de los
+  // pedidos ('aprobado zonal', 'rechazado zonal', 'ingreso', 'no avanza') se pone ACTIVO = NO.
+  function desbloqueosEnPlanilla_(libro, codigo) {
+    const pend = llamarPortal_('seleccion_desbloqueos_pendientes', {}, codigo) || [];
+    if (!pend.length) return '';
+    const hoja = libro.getSheetByName(SYNC.HOJA_BLOQUEADOS);
+    if (!hoja) return '';
+    const valores = hoja.getDataRange().getValues();
+    const idx = indicesColumnas_(valores[0], COLUMNAS_BLOQUEADOS);
+    if (idx.activo === -1 || idx.motivo === -1) return 'Desbloqueos: faltan las columnas ACTIVO o MOTIVO en ' + SYNC.HOJA_BLOQUEADOS + '.';
+    const claveTel = function (t) { const d = soloDigitos_(t); return d.length >= 10 ? d.slice(-10) : d; };
+    let filas = 0;
+    for (let i = 1; i < valores.length; i++) {
+      const v = valores[i];
+      if (normalizar_(v[idx.activo]).indexOf('s') !== 0) continue;
+      const motivo = normalizar_(v[idx.motivo]);
+      const dni = idx.dni === -1 ? '' : soloDigitos_(v[idx.dni]).replace(/^0+/, '');
+      const cuil = idx.cuil === -1 ? '' : soloDigitos_(v[idx.cuil]);
+      const mail = idx.mail === -1 ? '' : texto_(v[idx.mail]).toLowerCase();
+      const tel = idx.tel === -1 ? '' : claveTel(v[idx.tel]);
+      const toca = pend.some(function (d) {
+        const esLaPersona = (d.dni && dni === String(d.dni).replace(/^0+/, '')) || (d.cuil && cuil === d.cuil) ||
+          (d.mail && mail === d.mail) || (d.tel && tel.length >= 8 && tel === d.tel);
+        return esLaPersona && (d.motivos || []).some(function (m) { return motivo.indexOf(m) === 0; });
+      });
+      if (toca) { hoja.getRange(i + 1, idx.activo + 1).setValue('NO'); filas++; }
+    }
+    SpreadsheetApp.flush();
+    llamarPortal_('seleccion_desbloqueos_hechos', { ids: pend.map(function (d) { return d.id; }) }, codigo);
+    return 'Desbloqueos: ' + filas + ' filas con ACTIVO = NO en ' + SYNC.HOJA_BLOQUEADOS + '.';
   }
 
   function filasDeBloqueados_(valores) {

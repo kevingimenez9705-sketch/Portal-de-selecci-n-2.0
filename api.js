@@ -334,30 +334,27 @@ async function cambiarEstado(b, estado) {
         else toast('Falta el REGIONAL de la vacante: completalo para que se copie a su hoja', true);
     } else toast('Estado: ' + (estado || 'sin estado') + ' ✓');
 
-    // Aprobado, rechazado por el zonal o ingresó: Supabase ya bloqueó a la persona (pasa a BLOQUEADOS
-    // y sale de BASE DE DATOS, sql/bloqueo_por_vacante.sql). Con RECHAZADO ZONAL o COMUNICADO se pregunta
-    // si el equipo la deja en la base; APROBADO ZONAL queda bloqueado sin preguntar.
-    // Con RECHAZADO ZONAL, después se ofrece liberar la vacante para colocar a otro.
-    if (ESTADOS_BLOQUEAN.includes(estado) && tienePersona(row)) {
+    // RECHAZADO ZONAL: Supabase ya bloqueó a la persona (sql/bloqueo_salida_vacante.sql); se elige
+    // "Dejar en base" o "Bloquear" y después se ofrece liberar la vacante para colocar a otro.
+    // COMUNICADO: pasa a BLOQUEADOS sola cuando cierra su semana. APROBADO ZONAL: sigue en la vacante.
+    if (estado === 'RECHAZADO ZONAL' && tienePersona(row)) {
         const nombre = nombreCompleto(row) || 'La persona';
         await recargarPostulantes();
         let bloqueado = personaBloqueada(row) !== false;
-        if (bloqueado && estado !== 'APROBADO ZONAL' && await confirmar(`${nombre} pasa a BLOQUEADOS y sale de la base (${estado}). ¿O la dejás en la base para otras vacantes?`, 'Dejar en base', 'Bloquear')) {
+        if (bloqueado && await confirmar(`${nombre} fue rechazado por el zonal. ¿Lo dejás en la base para otras vacantes o lo bloqueás?`, 'Dejar en base', 'Bloquear')) {
             bloqueado = !(await dejarEnBase(row.id, false));
         }
         refreshView();
-        if (estado === 'RECHAZADO ZONAL') {
-            const queda = bloqueado ? 'queda bloqueado (pasa a BLOQUEADOS y sale de la base)' : 'sigue disponible en la base';
-            if (await confirmar(`${nombre} ${queda}. ¿Liberar la vacante ${b.numero} para colocar a otra persona? Queda en el historial.`, 'Liberar')) {
-                await liberarVacante(b.id, true);
-            }
+        const queda = bloqueado ? 'queda bloqueado (pasa a BLOQUEADOS y sale de la base)' : 'sigue disponible en la base';
+        if (await confirmar(`${nombre} ${queda}. ¿Liberar la vacante ${b.numero} para colocar a otra persona? Queda en el historial.`, 'Liberar')) {
+            await liberarVacante(b.id, true, true);
         }
+    } else if (estado === 'COMUNICADO' && tienePersona(row)) {
+        toast(`${nombreCompleto(row) || 'La persona'} pasa a BLOQUEADOS cuando cierre la semana (ya ingresó)`);
     }
 }
 
 const esSabores = b => b.marca === 'Sabores Express';
-// Estados de la vacante que bloquean a la persona (salvo "Dejar en base")
-const ESTADOS_BLOQUEAN = ['APROBADO ZONAL', 'RECHAZADO ZONAL', 'COMUNICADO'];
 // ¿La persona de la vacante figura Bloqueada en la Base? (null si no está vinculada a la Base)
 const personaBloqueada = b => b.postulante_id && postulantesById.has(b.postulante_id) ? postulantesById.get(b.postulante_id).estado === 'Bloqueado' : null;
 
@@ -390,7 +387,7 @@ async function dejarEnBase(id, avisar = true) {
     if (b) b.dejar_en_base = true;
     await refrescarTrasBloqueo(id);
     if (data.sigue_bloqueado) { toast('Tiene otro bloqueo activo en BLOQUEADOS: sigue bloqueada. Revisalo en la planilla.', true); return false; }
-    toast(data.en_planilla ? 'Queda en la base ✓ Ya estaba copiada a BLOQUEADOS: ahí poné ACTIVO = NO' : 'Queda en la base ✓', !!data.en_planilla);
+    toast(data.en_planilla ? 'Queda en la base ✓ En la planilla se pone ACTIVO = NO en la próxima sincronización' : 'Queda en la base ✓');
     return true;
 }
 
@@ -502,7 +499,7 @@ async function colocarEnVacante(postulanteId, busquedaId) {
     const otra = vacanteDe(postulanteId);
     if (otra && otra.id !== busquedaId && !(await confirmar(`${nombrePostulante(p)} ya está en ${otra.numero} (${otra.local}). ¿Colocarlo igual en ${b.numero}?`))) return false;
     if (tienePersona(b)) {
-        await asegurarBloqueoAprobado(b);
+        await decidirSalida(b);
         await registrarSalida(b, 'Reemplazado');
     }
     const update = {
@@ -522,13 +519,17 @@ async function colocarEnVacante(postulanteId, busquedaId) {
     return true;
 }
 
-// Aprobado por el zonal y no se avanza (se libera o se reemplaza): queda en BLOQUEADOS sin preguntar,
-// aunque antes lo hayan dejado en la base.
-async function asegurarBloqueoAprobado(b) {
-    if (b.estado !== 'APROBADO ZONAL' || (personaBloqueada(b) && !b.dejar_en_base)) return;
-    const { data, error } = await sb.rpc('seleccion_vacante_bloquear', { p_id: b.id });
-    if (error || !data?.ok) toast(`No se pudo pasar a ${nombreCompleto(b) || 'la persona'} a BLOQUEADOS: ${error ? msgError(error) : 'faltan DNI, CUIL, mail o teléfono'}`, true);
-    else await recargarPostulantes();
+// Se saca a la persona de la vacante (Liberar o Reemplazar), en cualquier estado: el equipo elige si
+// va a BLOQUEADOS (motivo NO AVANZA, o el de su estado) o queda en la base. Cerrar el diálogo deja todo como está.
+async function decidirSalida(b) {
+    const nombre = nombreCompleto(b) || 'la persona';
+    const bloq = personaBloqueada(b);
+    if (bloq) {
+        if (await confirmar(`${nombre} está en BLOQUEADOS. ¿Sigue bloqueado o lo dejás en la base para otras vacantes?`, 'Dejar en base', 'Sigue bloqueado')) await dejarEnBase(b.id, false);
+    } else if (await confirmar(`¿Enviar a ${nombre} a BLOQUEADOS? Si no, vuelve a la base como disponible.`, 'Enviar a BLOQUEADOS', 'Vuelve a la base')) {
+        await bloquearPersonaVacante(b.id, false);
+        await recargarPostulantes();
+    }
 }
 
 // Deja constancia en el historial de quién estaba y en qué estado quedó
@@ -538,13 +539,12 @@ async function registrarSalida(b, motivo) {
     await sb.from('seleccion_comentarios').insert({ busqueda_id: b.id, texto, fecha: today(), autor: null });
 }
 
-async function liberarVacante(id, sinPreguntar = false) {
+// yaDecidido: el bloqueo ya se eligió antes (rechazo del zonal), no se vuelve a preguntar
+async function liberarVacante(id, sinPreguntar = false, yaDecidido = false) {
     const b = busquedas.find(x => x.id === id);
     if (!b || !tienePersona(b)) return;
-    const vuelve = b.estado === 'APROBADO ZONAL' ? 'queda bloqueado (aprobado por el zonal: pasa a BLOQUEADOS)'
-        : personaBloqueada(b) ? 'sigue bloqueado (está en BLOQUEADOS)' : 'vuelve a la base como disponible';
-    if (!sinPreguntar && !(await confirmar(`¿Sacar a ${nombreCompleto(b) || 'la persona'} de la vacante ${b.numero}? Queda en el historial y ${vuelve}.`, 'Liberar'))) return;
-    await asegurarBloqueoAprobado(b);
+    if (!sinPreguntar && !(await confirmar(`¿Sacar a ${nombreCompleto(b) || 'la persona'} de la vacante ${b.numero}? Queda en el historial y después elegís si va a BLOQUEADOS.`, 'Liberar'))) return;
+    if (!yaDecidido) await decidirSalida(b);
     await registrarSalida(b, b.estado === 'RECHAZADO ZONAL' ? 'Rechazado por el zonal' : 'Liberado');
     const update = { postulante_id: null, estado: null, fecha_estado: null, fecha_citacion: null, hora_citacion: null };
     CAMPOS_PERSONA.forEach(f => update[f] = null);

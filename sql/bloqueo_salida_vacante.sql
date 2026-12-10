@@ -2,7 +2,8 @@
 --  Ajuste de sql/bloqueo_por_vacante.sql (correr después de ese archivo)
 -- ──────────────────────────────────────────────────────────────────────────
 --  Reglas:
---   - COMUNICADO (ingresó): la persona pasa a BLOQUEADOS sin preguntar.
+--   - COMUNICADO (ingresó): la persona pasa a BLOQUEADOS sin preguntar, cuando cierra la semana
+--     en que pasó a COMUNICADO (tarea diaria de pg_cron, 00:15 de Buenos Aires).
 --   - RECHAZADO ZONAL: pasa a BLOQUEADOS y el portal pregunta "Dejar en base" / "Bloquear".
 --   - APROBADO ZONAL: ya NO bloquea; la persona sigue en la vacante.
 --   - Al sacar a alguien de la vacante (Liberar o Reemplazar), en cualquier estado, el
@@ -212,3 +213,51 @@ begin
         end if;
     end loop;
 end $$;
+
+-- ── Ajustes aplicados después ─────────────────────────────────────────────
+
+-- Desbloqueos también por teléfono (filas de la planilla sin DNI ni mail)
+alter table public.seleccion_desbloqueos add column if not exists tel text;
+-- (seleccion_quitar_bloqueos_ guarda v_tel en tel y seleccion_desbloqueos_pendientes lo devuelve:
+--  ver la versión aplicada en Supabase, migración desbloqueos_tel)
+
+-- COMUNICADO bloquea al cerrar su semana
+alter table public.seleccion_busquedas add column if not exists bloqueo_aplicado timestamptz;
+
+create or replace function public.seleccion_busquedas_dejar_en_base_reset_() returns trigger
+language plpgsql set search_path = public as $$
+begin
+    if new.estado is distinct from old.estado then
+        if new.dejar_en_base is not distinct from old.dejar_en_base then new.dejar_en_base := false; end if;
+        new.bloqueo_aplicado := null;
+    end if;
+    return new;
+end;
+$$;
+
+drop trigger if exists seleccion_busquedas_bloqueo on public.seleccion_busquedas;
+create trigger seleccion_busquedas_bloqueo
+    after insert or update of estado on public.seleccion_busquedas
+    for each row when (new.estado = 'RECHAZADO ZONAL' and not new.dejar_en_base)
+    execute function public.seleccion_busquedas_bloqueo_();
+
+create or replace function public.seleccion_bloquear_comunicados_cerrados() returns int
+language plpgsql security definer set search_path = public as $$
+declare b seleccion_busquedas; n int := 0;
+begin
+    for b in select * from seleccion_busquedas
+              where estado = 'COMUNICADO' and bloqueo_aplicado is null and not dejar_en_base
+                and date_trunc('week', coalesce(fecha_estado, ingreso, (creado at time zone 'America/Argentina/Buenos_Aires')::date))::date + 7
+                    <= (now() at time zone 'America/Argentina/Buenos_Aires')::date
+              order by id
+    loop
+        if seleccion_bloquear_por_vacante_(b) then n := n + 1; end if;
+        update seleccion_busquedas set bloqueo_aplicado = now() where id = b.id;
+    end loop;
+    return n;
+end;
+$$;
+revoke execute on function public.seleccion_bloquear_comunicados_cerrados() from public, anon, authenticated;
+
+select cron.unschedule(jobid) from cron.job where jobname = 'bloquear_comunicados_cerrados';
+select cron.schedule('bloquear_comunicados_cerrados', '15 3 * * *', 'select public.seleccion_bloquear_comunicados_cerrados()');
