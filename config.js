@@ -26,7 +26,7 @@ if (!window.supabase) {
 const CODIGO_KEY = 'portalSeleccion.codigoEquipo';
 let sb = null, codigoEquipo = '';
 // Con el código del equipo se ve todo (admin). Con un código personal (sql/acceso_por_selector.sql) el
-// selector ve solo sus vacantes y la Base: sin Estadísticas, Mapa de equipos ni configuración.
+// selector usa todo el portal menos Estadísticas y las vacantes de otros selectores.
 let rolAcceso = 'admin', miSelector = '';
 const esAdmin = () => rolAcceso !== 'selector';
 function crearCliente(codigo) {

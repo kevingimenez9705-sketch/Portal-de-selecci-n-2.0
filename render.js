@@ -31,7 +31,7 @@ function prepararApp() {
     aplicarAcceso();
 }
 
-// Selector con código personal: sin Estadísticas, Mapa de equipos, configuración ni importar (styles.css: .solo-admin)
+// Selector con código personal: todo menos Estadísticas y las vacantes de otros (styles.css: .solo-admin)
 function aplicarAcceso() {
     document.body.classList.toggle('rol-selector', !esAdmin());
     const quien = document.getElementById('acceso-quien');
@@ -40,7 +40,7 @@ function aplicarAcceso() {
         quien.innerHTML = esAdmin() ? '' : `${avatarHtml(miSelector, 'avatar-filtro')}<span>${esc(miSelector)}</span>`;
     }
 }
-const VISTAS_ADMIN = ['stats', 'equipos'];
+const VISTAS_ADMIN = ['stats'];
 
 function showView(v) {
     if (!esAdmin() && VISTAS_ADMIN.includes(v)) v = 'vacantes';
@@ -778,7 +778,7 @@ function renderEquipoModal() {
     const box = document.getElementById('equipo-lista');
     if (!box) return;
     box.innerHTML = equipo.length ? `
-        <table class="equipo-table"><thead><tr><th></th><th>Nombre</th><th>Nombre completo</th><th>Foto (link)</th><th>Toma búsquedas</th><th>Color</th><th>Activo</th><th title="Código personal: ve solo sus vacantes">Acceso</th><th></th></tr></thead>
+        <table class="equipo-table"><thead><tr><th></th><th>Nombre</th><th>Nombre completo</th><th>Foto (link)</th><th>Toma búsquedas</th><th>Color</th><th>Activo</th>${esAdmin() ? '<th title="Código personal: ve solo sus vacantes">Acceso</th>' : ''}<th></th></tr></thead>
         <tbody>${equipo.map(m => `<tr class="${m.activo ? '' : 'row-locked'}">
             <td>${avatarHtml(m.nombre, 'avatar-equipo')}</td>
             <td><input class="inline-input inline-input-box" value="${esc(m.nombre)}" onchange="updateMiembro(${m.id},'nombre',this.value.trim())"></td>
@@ -787,9 +787,9 @@ function renderEquipoModal() {
             <td style="text-align:center"><input type="checkbox" ${m.es_selector ? 'checked' : ''} onchange="updateMiembro(${m.id},'es_selector',this.checked)"></td>
             <td><input type="color" value="${esc(colorDe(m.nombre))}" onchange="updateMiembro(${m.id},'color',this.value)"></td>
             <td style="text-align:center"><input type="checkbox" ${m.activo ? 'checked' : ''} onchange="updateMiembro(${m.id},'activo',this.checked)"></td>
-            <td>${_codigosDisponibles ? `<button class="btn-sm" style="white-space:nowrap" onclick="definirCodigoMiembro(${m.id})" title="Código personal: entra y ve solo sus vacantes">
+            ${!esAdmin() ? '' : `<td>${_codigosDisponibles ? `<button class="btn-sm" style="white-space:nowrap" onclick="definirCodigoMiembro(${m.id})" title="Código personal: entra y ve solo sus vacantes">
                 <i class="fas fa-key" style="font-size:9px"></i> ${codigosEquipo.has(m.id) ? 'Cambiar código' : 'Dar código'}</button>`
-                : '<span class="tip" title="Correr sql/acceso_por_selector.sql en Supabase">Sin configurar</span>'}</td>
+                : '<span class="tip" title="Correr sql/acceso_por_selector.sql en Supabase">Sin configurar</span>'}</td>`}
             <td><button class="btn-sm btn-danger" onclick="removeMiembro(${m.id})" title="Eliminar"><i class="fas fa-trash" style="font-size:9px"></i></button></td>
         </tr>`).join('')}</tbody></table>` : '<span class="tip">Todavía no hay nadie cargado</span>';
 }
