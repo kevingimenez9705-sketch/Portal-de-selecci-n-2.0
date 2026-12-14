@@ -49,25 +49,22 @@ function barrasCumplimiento(grupos, claseFill = '', conFoto = false, extra = {})
         : '<span class="tip">Sin datos</span>';
 }
 
-// ── Demora por selector (días hábiles) ──
-//  Selección = tramo del selector: apertura → enviado al zonal (o ingreso). Total = todo el proceso.
-//  Las abiertas cuentan hasta hoy; las cerradas sin fechas de envío ni ingreso no entran (no hay dato).
+// ── Demora por selector: promedio de días hábiles para cerrar una vacante ──
+//  Apertura → primer día, solo vacantes completadas (comunicado o cubierta) con primer día cargado.
+//  El que menos tarda queda arriba.
 function demoraPorSelector(lista) {
-    const filas = Object.entries(agrupar(lista.filter(b => b.status !== 'Cancelada' && cuentaComoActiva(b)), 'selector')).map(([k, l]) => {
-        const ts = l.map(b => ({ b, t: tramosDemora(b) })).filter(x => !x.t.t1Run || vacanteAbierta(x.b));
-        if (!ts.length) return null;
-        const prom = f => Math.round(ts.reduce((a, x) => a + f(x.t), 0) / ts.length * 10) / 10;
-        return { k, n: ts.length, sel: prom(t => t.t1), total: prom(t => t.total), max: Math.max(...ts.map(x => x.t.t1)),
-            enCurso: ts.filter(x => x.t.t1Run).length };
-    }).filter(Boolean).sort((a, b) => b.sel - a.sel || a.k.localeCompare(b.k));
-    if (!filas.length) return '<span class="tip">Sin datos</span>';
-    const tope = Math.max(...filas.map(f => f.sel), 1);
-    return `<div class="tip" style="font-style:normal;margin-bottom:10px">Promedio en días hábiles desde la apertura hasta enviar al zonal. Las abiertas cuentan hasta hoy.</div>` +
+    const fmt = n => n.toLocaleString('es-AR', { maximumFractionDigits: 1 });
+    const filas = Object.entries(agrupar(lista.filter(b => b.status !== 'Cancelada' && cuentaComoActiva(b)
+        && (b.estado === 'COMUNICADO' || cubierta(b)) && b.inicio && b.ingreso), 'selector'))
+        .map(([k, l]) => ({ k, n: l.length, prom: Math.round(l.reduce((a, b) => a + daysDiff(b.inicio, b.ingreso), 0) / l.length * 10) / 10 }))
+        .sort((a, b) => a.prom - b.prom || a.k.localeCompare(b.k));
+    if (!filas.length) return '<span class="tip">Sin vacantes cerradas</span>';
+    const tope = Math.max(...filas.map(f => f.prom), 1);
+    return `<div class="tip" style="font-style:normal;margin-bottom:10px">Días hábiles promedio para cerrar una vacante (de la apertura al primer día). Menos es mejor.</div>` +
         filas.map(f => { const conFoto = equipo.some(e => e.nombre === f.k); return `
-        <div class="bar-row" title="${esc(f.k)}: ${f.n} vacantes · máx. ${f.max} hd en selección · ${f.total} hd de proceso total en promedio">
-            <div class="bar-row-top"><span>${conFoto ? avatarHtml(f.k, 'avatar-barra') : ''}${esc(f.k)}</span>
-                <span><span class="demora-badge ${demoraClass(f.sel, DEMORA_LIMITE_OTROS)}">${f.sel} hd</span> · total ${f.total} hd · ${f.n} vac.${f.enCurso ? ` · <span style="color:var(--red)">${f.enCurso} sin enviar</span>` : ''}</span></div>
-            <div class="bar-track"><div class="bar-fill" style="width:${Math.max(2, f.sel / tope * 100)}%${conFoto ? ';background:' + colorDe(f.k) : ''}"></div></div></div>`; }).join('');
+        <div class="bar-row" title="${esc(f.k)}: promedio sobre ${f.n} vacantes cerradas">
+            <div class="bar-row-top"><span>${conFoto ? avatarHtml(f.k, 'avatar-barra') : ''}${esc(f.k)}</span><strong>${fmt(f.prom)} días</strong></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${Math.max(2, f.prom / tope * 100)}%${conFoto ? ';background:' + colorDe(f.k) : ''}"></div></div></div>`; }).join('');
 }
 
 // ── Batería por marca: tres criterios ──
