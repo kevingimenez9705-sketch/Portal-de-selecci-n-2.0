@@ -135,7 +135,8 @@ function todasLasBusquedas() { return busquedas.concat(busquedasArchivadas); }
 // así no se corta el conteo de demora. Se baja el Excel con todo el tablero y no se borra nada: lo archivado
 // sigue contando en Estadísticas.
 async function limpiarSemana() {
-    const tablero = misBusquedas(), n = tablero.length;   // un selector limpia solo sus vacantes
+    if (!esAdmin()) return;                                // solo con el código del equipo
+    const tablero = busquedas, n = tablero.length;
     if (!n) { toast('El tablero ya está vacío'); return; }
     const salen = tablero.filter(b => b.estado === 'COMUNICADO'), quedan = n - salen.length;
     if (!salen.length) { toast(`No hay vacantes en COMUNICADO para sacar: las ${n} siguen en el tablero`); return; }
@@ -155,7 +156,7 @@ async function limpiarSemana() {
     busquedas.filter(b => ids.has(b.id)).forEach(b => { b.archivada = data.find(r => r.id === b.id).archivada; busquedasArchivadas.push(b); });
     busquedas = busquedas.filter(b => !ids.has(b.id));
     refreshView();
-    toast(`Tablero limpio ✓ ${ids.size} en COMUNICADO archivada${ids.size === 1 ? '' : 's'} (siguen en Estadísticas) · ${misBusquedas().length} siguen en el tablero`);
+    toast(`Tablero limpio ✓ ${ids.size} en COMUNICADO archivada${ids.size === 1 ? '' : 's'} (siguen en Estadísticas) · ${busquedas.length} siguen en el tablero`);
 }
 
 // Después de guardar algo de UNA vacante (o sus comentarios) se vuelve a pedir solo esa, no todo.

@@ -41,11 +41,11 @@
         <div class="topnav-logo"><img class="logo-equipo" src="assets/logo-dojo-blanco.png" alt="El Dojo"><div>El <span>Dojo</span></div></div>
         <div class="topnav-right">
             <button class="topnav-btn" id="btn-actualizar" onclick="actualizarTodo()" title="Sincroniza con Drive (planilla, zonales, onboarding) y vuelve a traer los datos"><i class="fas fa-sync-alt"></i> Actualizar</button>
-            <details class="menu menu-derecha" id="menu-config">
+            <details class="menu menu-derecha solo-admin" id="menu-config">
                 <summary class="topnav-btn topnav-icono" title="Configuración" aria-label="Configuración"><i class="fas fa-cog"></i></summary>
                 <div class="menu-lista">
-                    <button id="btn-equipo" onclick="openEquipoModal()"><i class="fas fa-users-cog"></i> Equipo</button>
-                    <button id="btn-limpiar" onclick="limpiarSemana()" title="Saca del tablero las vacantes en COMUNICADO (las demás siguen con su demora) y baja el Excel de la semana; todo sigue contando en Estadísticas"><i class="fas fa-broom"></i> Limpiar semana</button>
+                    <button class="solo-admin" id="btn-equipo" onclick="openEquipoModal()"><i class="fas fa-users-cog"></i> Equipo</button>
+                    <button class="solo-admin" id="btn-limpiar" onclick="limpiarSemana()" title="Saca del tablero las vacantes en COMUNICADO (las demás siguen con su demora) y baja el Excel de la semana; todo sigue contando en Estadísticas"><i class="fas fa-broom"></i> Limpiar semana</button>
                 </div>
             </details>
             <div class="topnav-sep"></div>
