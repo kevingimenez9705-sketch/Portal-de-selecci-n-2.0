@@ -28,9 +28,22 @@ function prepararApp() {
     fill('p-antecedentes', DOC_OPCIONES, '— Sin dato —');
     renderEncabezadoGrilla();
     renderSelectorChips();
+    aplicarAcceso();
 }
 
+// Selector con código personal: todo menos Estadísticas y las vacantes de otros (styles.css: .solo-admin)
+function aplicarAcceso() {
+    document.body.classList.toggle('rol-selector', !esAdmin());
+    const quien = document.getElementById('acceso-quien');
+    if (quien) {
+        quien.classList.toggle('hidden', esAdmin());
+        quien.innerHTML = esAdmin() ? '' : `${avatarHtml(miSelector, 'avatar-filtro')}<span>${esc(miSelector)}</span>`;
+    }
+}
+const VISTAS_ADMIN = ['stats'];
+
 function showView(v) {
+    if (!esAdmin() && VISTAS_ADMIN.includes(v)) v = 'vacantes';
     vistaActual = v;
     ['vacantes', 'base', 'stats', 'equipos'].forEach(id => document.getElementById('view-' + id).classList.toggle('hidden', id !== v));
     document.querySelectorAll('#menu-vistas [id^="nav-"]').forEach(b => b.classList.toggle('active', b.id === 'nav-' + v));
@@ -92,7 +105,7 @@ function renderSelectorChips() {
 }
 // Pestañas de marca: total de vacantes de cada una (del selector elegido)
 function renderConteoMarcas() {
-    const base = busquedas.filter(b => contable(b) && pasaSelector(b));
+    const base = misBusquedas().filter(b => contable(b) && pasaSelector(b));
     document.querySelectorAll('#marca-tabs [data-marca]').forEach(btn => {
         const n = btn.querySelector('.seg-n');
         if (n) n.textContent = base.filter(b => !btn.dataset.marca || b.marca === btn.dataset.marca).length;
@@ -179,7 +192,7 @@ function cubierta(b) { return b.status === 'Cerrada' || b.status === 'Finalizada
 function vacanteAbierta(b) { return b.status === 'Proceso' || b.status === 'Pausada'; }
 // Un local EXCEDIDO no es búsqueda activa: no cuenta en los números ni en las estadísticas
 function cuentaComoActiva(b) { return b.estado_nomina !== 'EXCEDIDO'; }
-function vacantesLibres() { return busquedas.filter(b => vacanteAbierta(b) && !tienePersona(b)); }
+function vacantesLibres() { return misBusquedas().filter(b => vacanteAbierta(b) && !tienePersona(b)); }
 
 // ══════════════════════════════════════════════
 //  GRILLA DE VACANTES (columnas de la hoja Solicitudes)
@@ -349,7 +362,7 @@ function kpisBusquedasHtml(todas) {
 // Vacantes: referencia de nómina y botones (las tarjetas quedaron solo en Estadísticas).
 // Respetan la marca y el selector elegidos, no el resto de los filtros.
 function renderKPIs() {
-    const todas = busquedas.filter(b => pasaSelector(b) && (!marcaActiva || b.marca === marcaActiva));
+    const todas = misBusquedas().filter(b => pasaSelector(b) && (!marcaActiva || b.marca === marcaActiva));
     renderLeyendaNomina(todas.filter(vacanteAbierta));
     renderSelectorChips();
     renderConteoMarcas();
@@ -384,7 +397,7 @@ function applyFilters() { resetPaginado(); refreshView(); }
 // Filtros de los encabezados (filtros.js) + pestaña de marca
 function computeFilteredIds() {
     marcarFiltrosActivos();
-    return busquedas.filter(b => pasaFiltros(b)).reduce((set, b) => set.add(b.id), new Set());
+    return misBusquedas().filter(b => pasaFiltros(b)).reduce((set, b) => set.add(b.id), new Set());
 }
 
 function actualizarFiltroRegional() { /* la regional se filtra desde su encabezado */ }
@@ -592,7 +605,10 @@ function renderPostulanteRow(p, disp, libres) {
             <div style="margin-top:4px"><span class="tag ${dispClass}">${disp}</span></div>
             <textarea class="inline-input" rows="2" style="margin-top:4px" placeholder="Observaciones…" onchange="updatePostulanteField(${p.id},'observaciones',this.value)">${esc(p.observaciones)}</textarea>
         </td>
-        <td>${vs.length ? vs.map(b => `
+        <td>${vs.length ? vs.map(b => !esMia(b) ? `
+            <span class="vac-chip vac-chip-ajena ${cubierta(b) ? 'cand-ok' : ''}" title="La lleva otro selector">
+                <strong>Otro selector</strong><br><span>${esc(b.estado || 'Sin estado')}</span>
+            </span>` : `
             <button class="vac-chip ${cubierta(b) ? 'cand-ok' : ''}" data-num="${esc(b.numero)}" onclick="verEnPipeline(this.dataset.num)" title="Ver la vacante">
                 <strong>${esc(b.numero)}</strong> · ${esc(b.local)}<br><span>${esc(b.estado || 'Sin estado')}</span>
             </button>`).join('') : '<span class="tip">Sin vacantes</span>'}</td>
@@ -617,7 +633,7 @@ function openNuevaBusqueda() {
     document.getElementById('n-jornada').value = 'ROTATIVO';
     document.getElementById('n-inicio').value = today();
     document.getElementById('n-cantidad').value = 1;
-    document.getElementById('n-selector').innerHTML = optionsHtml(selectores(), selectorUnico(), '— Sin asignar —');
+    document.getElementById('n-selector').innerHTML = optionsHtml(selectores(), esAdmin() ? selectorUnico() : miSelector, '— Sin asignar —');
     openModal('modal-nueva');
 }
 
@@ -732,13 +748,34 @@ async function colocarDesdeModal(pid) {
 }
 function nuevoDesdeColocar() { closeModal('modal-colocar'); openPostulanteModal(null, colocarBid); }
 
-function openEquipoModal() { renderEquipoModal(); openModal('modal-equipo'); setTimeout(() => document.getElementById('eq-nombre').focus(), 50); }
+function openEquipoModal() { renderEquipoModal(); openModal('modal-equipo'); cargarCodigosEquipo(); setTimeout(() => document.getElementById('eq-nombre').focus(), 50); }
+
+// Quiénes ya tienen código personal (null = falta correr sql/acceso_por_selector.sql)
+let codigosEquipo = new Set(), _codigosDisponibles = true;
+async function cargarCodigosEquipo() {
+    const { data, error } = await sb.rpc('seleccion_codigos_cargados');
+    _codigosDisponibles = !error;
+    if (error && error.code !== 'PGRST202') console.warn('Códigos del equipo:', msgError(error));
+    codigosEquipo = new Set(error ? [] : (data || []).map(Number));
+    renderEquipoModal();
+}
+async function definirCodigoMiembro(id) {
+    const m = equipo.find(e => e.id === id);
+    if (!m) return;
+    const nuevo = await pedirTexto(`Código personal de ${m.nombre} (mínimo 3 caracteres; distingue mayúsculas). Con él ve solo sus vacantes y la Base, sin Estadísticas.${codigosEquipo.has(id) ? '\nDejalo vacío para quitarle el acceso.' : ''}`);
+    if (nuevo === null) return;
+    if (!nuevo.trim() && !codigosEquipo.has(id)) return;
+    const { data, error } = await sb.rpc('seleccion_definir_codigo_selector', { p_equipo_id: id, nuevo: nuevo.trim() });
+    if (error) { toast('No se guardó: ' + (error.code === 'P0001' ? error.message : msgError(error)), true); return; }
+    toast(`${m.nombre}: ${String(data || 'listo').toLowerCase()} ✓`);
+    cargarCodigosEquipo();
+}
 
 function renderEquipoModal() {
     const box = document.getElementById('equipo-lista');
     if (!box) return;
     box.innerHTML = equipo.length ? `
-        <table class="equipo-table"><thead><tr><th></th><th>Nombre</th><th>Nombre completo</th><th>Foto (link)</th><th>Toma búsquedas</th><th>Color</th><th>Activo</th><th></th></tr></thead>
+        <table class="equipo-table"><thead><tr><th></th><th>Nombre</th><th>Nombre completo</th><th>Foto (link)</th><th>Toma búsquedas</th><th>Color</th><th>Activo</th>${esAdmin() ? '<th title="Código personal: ve solo sus vacantes">Acceso</th>' : ''}<th></th></tr></thead>
         <tbody>${equipo.map(m => `<tr class="${m.activo ? '' : 'row-locked'}">
             <td>${avatarHtml(m.nombre, 'avatar-equipo')}</td>
             <td><input class="inline-input inline-input-box" value="${esc(m.nombre)}" onchange="updateMiembro(${m.id},'nombre',this.value.trim())"></td>
@@ -747,6 +784,9 @@ function renderEquipoModal() {
             <td style="text-align:center"><input type="checkbox" ${m.es_selector ? 'checked' : ''} onchange="updateMiembro(${m.id},'es_selector',this.checked)"></td>
             <td><input type="color" value="${esc(colorDe(m.nombre))}" onchange="updateMiembro(${m.id},'color',this.value)"></td>
             <td style="text-align:center"><input type="checkbox" ${m.activo ? 'checked' : ''} onchange="updateMiembro(${m.id},'activo',this.checked)"></td>
+            ${!esAdmin() ? '' : `<td>${_codigosDisponibles ? `<button class="btn-sm" style="white-space:nowrap" onclick="definirCodigoMiembro(${m.id})" title="Código personal: entra y ve solo sus vacantes">
+                <i class="fas fa-key" style="font-size:9px"></i> ${codigosEquipo.has(m.id) ? 'Cambiar código' : 'Dar código'}</button>`
+                : '<span class="tip" title="Correr sql/acceso_por_selector.sql en Supabase">Sin configurar</span>'}</td>`}
             <td><button class="btn-sm btn-danger" onclick="removeMiembro(${m.id})" title="Eliminar"><i class="fas fa-trash" style="font-size:9px"></i></button></td>
         </tr>`).join('')}</tbody></table>` : '<span class="tip">Todavía no hay nadie cargado</span>';
 }

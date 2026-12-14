@@ -119,7 +119,7 @@ function abrirFiltroColumna(f, btn) {
     const col = COLUMNAS.find(c => c.f === f);
     if (!col) return;
     const cuenta = new Map();
-    busquedas.filter(b => pasaFiltros(b, f)).forEach(b => { const v = valorColumna(b, f); cuenta.set(v, (cuenta.get(v) || 0) + 1); });
+    misBusquedas().filter(b => pasaFiltros(b, f)).forEach(b => { const v = valorColumna(b, f); cuenta.set(v, (cuenta.get(v) || 0) + 1); });
     (filtrosColumna[f] || []).forEach(v => { if (!cuenta.has(v)) cuenta.set(v, 0); });
     const elegido = v => !filtrosColumna[f] || filtrosColumna[f].has(v);
     const orden = f === 'estado' ? (a, b) => ORDEN_PROCESO.indexOf(a) - ORDEN_PROCESO.indexOf(b)
@@ -188,7 +188,7 @@ function abrirFiltroVista(btn) {
     pintarFiltroVista(btn);
 }
 function pintarFiltroVista(btn) {
-    const cuenta = (parte, fn) => busquedas.filter(b => pasaFiltros(b, parte) && fn(b)).length;
+    const cuenta = (parte, fn) => misBusquedas().filter(b => pasaFiltros(b, parte) && fn(b)).length;
     const grupo = (parte, titulo, opciones) => `<div class="fp-sec">${titulo}</div>` + [['', 'Todas', () => true], ...opciones].map(([v, t, fn]) =>
         `<label class="fp-op"><input type="radio" name="fv-${parte}" value="${esc(v)}" ${filtroVista[parte] === v ? 'checked' : ''} onchange="cambiarFiltroVista('${parte}', this.value)">
             <span class="fp-op-txt">${esc(t)}</span><b>${cuenta(parte, fn)}</b></label>`).join('');

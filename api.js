@@ -5,12 +5,21 @@
 function codigoGuardado() { try { return localStorage.getItem(CODIGO_KEY) || ''; } catch (e) { return ''; } }
 function guardarCodigo(codigo) { try { codigo ? localStorage.setItem(CODIGO_KEY, codigo) : localStorage.removeItem(CODIGO_KEY); } catch (e) { /* modo incógnito: se pide en cada visita */ } }
 
-// Pregunta a la base si el código es el del equipo. Devuelve true/false, o lanza si falla la conexión.
+// Pregunta a la base qué acceso da el código: el del equipo (admin) o el personal de un selector.
+// Devuelve true/false, o lanza si falla la conexión.
 async function codigoValido(codigo) {
     crearCliente(codigo);
-    const { data, error } = await sb.rpc('seleccion_codigo_ok');
-    if (error) throw error;
-    return data === true;
+    rolAcceso = 'admin'; miSelector = '';
+    const { data, error } = await sb.rpc('seleccion_mi_acceso');
+    if (!error) {
+        if (data?.rol === 'selector') { rolAcceso = 'selector'; miSelector = data.selector || ''; }
+        return data?.ok === true;
+    }
+    // Sin sql/acceso_por_selector.sql todavía: solo existe el código del equipo
+    if (error.code !== 'PGRST202') throw error;
+    const r = await sb.rpc('seleccion_codigo_ok');
+    if (r.error) throw r.error;
+    return r.data === true;
 }
 
 async function login() {
@@ -98,6 +107,9 @@ async function loadData() {
     indexarLocales();
 }
 
+// Cómo nombrar una vacante en los avisos (a un selector no se le muestran las de otros)
+const refVacante = b => esMia(b) ? `${b.numero} (${b.local})` : 'una vacante de otro selector';
+
 // Tablero = las que no se archivaron con "Limpiar semana"; las archivadas quedan para Estadísticas
 function repartirBusquedas(bs) {
     const todas = bs.map(mapBusqueda);
@@ -110,13 +122,13 @@ function todasLasBusquedas() { return busquedas.concat(busquedasArchivadas); }
 // así no se corta el conteo de demora. Se baja el Excel con todo el tablero y no se borra nada: lo archivado
 // sigue contando en Estadísticas.
 async function limpiarSemana() {
-    const n = busquedas.length;
+    const tablero = misBusquedas(), n = tablero.length;   // un selector limpia solo sus vacantes
     if (!n) { toast('El tablero ya está vacío'); return; }
-    const salen = busquedas.filter(b => b.estado === 'COMUNICADO'), quedan = n - salen.length;
+    const salen = tablero.filter(b => b.estado === 'COMUNICADO'), quedan = n - salen.length;
     if (!salen.length) { toast(`No hay vacantes en COMUNICADO para sacar: las ${n} siguen en el tablero`); return; }
     if (!(await confirmar(`¿Limpiar el tablero? Salen las ${salen.length} vacante${salen.length === 1 ? '' : 's'} en COMUNICADO y ${quedan === 1 ? 'queda 1' : `quedan ${quedan}`} (siguen con su conteo de demora). Se descarga una copia en Excel con todo el tablero. No se borra nada: siguen contando en Estadísticas.`, 'Limpiar semana'))) return;
     // Primero la copia en Excel: si no se puede bajar, no se limpia nada
-    try { await descargarExcelSemana(busquedas.slice()); }
+    try { await descargarExcelSemana(tablero.slice()); }
     catch (e) { toast('No se pudo generar el Excel: ' + (e.message || e) + '. No se limpió nada.', true); return; }
     // De a tandas: muchos ids juntos no entran en un solo pedido
     const cuando = new Date().toISOString(), todosIds = salen.map(b => b.id), data = [];
@@ -130,7 +142,7 @@ async function limpiarSemana() {
     busquedas.filter(b => ids.has(b.id)).forEach(b => { b.archivada = data.find(r => r.id === b.id).archivada; busquedasArchivadas.push(b); });
     busquedas = busquedas.filter(b => !ids.has(b.id));
     refreshView();
-    toast(`Tablero limpio ✓ ${ids.size} en COMUNICADO archivada${ids.size === 1 ? '' : 's'} (siguen en Estadísticas) · ${busquedas.length} siguen en el tablero`);
+    toast(`Tablero limpio ✓ ${ids.size} en COMUNICADO archivada${ids.size === 1 ? '' : 's'} (siguen en Estadísticas) · ${misBusquedas().length} siguen en el tablero`);
 }
 
 // Después de guardar algo de UNA vacante (o sus comentarios) se vuelve a pedir solo esa, no todo.
@@ -186,7 +198,7 @@ async function initApp() {
 // Botón Actualizar: primero el Apps Script cruza Drive ↔ portal (si está publicado), después se recargan los datos
 let _sincronizando = false;
 async function actualizarTodo() {
-    if (!SYNC_DRIVE_URL) return recargarDatos();
+    if (!SYNC_DRIVE_URL || !esAdmin()) return recargarDatos();
     if (_sincronizando) return;
     _sincronizando = true;
     const btn = document.getElementById('btn-actualizar');
@@ -500,7 +512,7 @@ async function colocarEnVacante(postulanteId, busquedaId) {
     if (p.estado === 'Bloqueado' || p.estado === 'Descartado') { toast(`${nombrePostulante(p)} está "${p.estado}" en la base: cambiá su estado antes de colocarlo`, true); return false; }
     if (tienePersona(b) && !(await confirmar(`La vacante ${b.numero} ya tiene a ${nombreCompleto(b) || 'alguien'} cargado. ¿Reemplazarlo por ${nombrePostulante(p)}? El anterior queda en el historial.`, 'Reemplazar'))) return false;
     const otra = vacanteDe(postulanteId);
-    if (otra && otra.id !== busquedaId && !(await confirmar(`${nombrePostulante(p)} ya está en ${otra.numero} (${otra.local}). ¿Colocarlo igual en ${b.numero}?`))) return false;
+    if (otra && otra.id !== busquedaId && !(await confirmar(`${nombrePostulante(p)} ya está en ${refVacante(otra)}. ¿Colocarlo igual en ${b.numero}?`))) return false;
     if (tienePersona(b)) {
         await asegurarBloqueoAprobado(b);
         await registrarSalida(b, 'Reemplazado');
@@ -605,7 +617,7 @@ async function updatePostulanteField(id, field, val) {
 async function removePostulante(id) {
     const p = postulantesById.get(id);
     const v = vacanteDe(id);
-    if (!(await confirmar(`¿Eliminar a ${nombrePostulante(p)} de la base?${v ? ` En ${v.numero} quedan cargados sus datos (sin vínculo a la base).` : ''} Esta acción no se puede deshacer.`))) return;
+    if (!(await confirmar(`¿Eliminar a ${nombrePostulante(p)} de la base?${v ? ` En ${esMia(v) ? v.numero : 'una vacante de otro selector'} quedan cargados sus datos (sin vínculo a la base).` : ''} Esta acción no se puede deshacer.`))) return;
     const { error } = await sb.from('seleccion_postulantes').delete().eq('id', id);
     if (error) { toast('Error al eliminar: ' + msgError(error), true); return; }
     postulantes = postulantes.filter(x => x.id !== id);

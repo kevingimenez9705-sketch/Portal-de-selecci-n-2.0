@@ -38,7 +38,7 @@ async function openDatosIngreso() {
     });
 
     let sinRespuesta = 0;
-    busquedas.forEach(b => {
+    misBusquedas().forEach(b => {
         const email = String(b.email || '').trim().toLowerCase().replace(/\s+/g, '');
         if (!email) return;
         const i = porEmail.get(email);
@@ -110,7 +110,7 @@ const fechaIcheck = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''
 const categoriaIcheck = puesto => String(puesto || '').replace(/\s*\(.*\)\s*$/, '').trim();
 
 function pendientesIcheck(incluirCargados = false) {
-    return busquedas.filter(b => b.estado === 'HUELLA' && (incluirCargados || !b.icheck_exportado))
+    return misBusquedas().filter(b => b.estado === 'HUELLA' && (incluirCargados || !b.icheck_exportado))
         .sort((a, b) => String(a.ingreso || '').localeCompare(String(b.ingreso || '')) || a.id - b.id);
 }
 
