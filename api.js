@@ -53,7 +53,6 @@ function msgError(error) {
     const m = error?.message || code || 'error desconocido';
     if (code === '42P01' || code === 'PGRST205' || /does not exist|Could not find the table/i.test(m)) return 'faltan crear las tablas del portal en Supabase (sql/portal_seleccion.sql)';
     if (code === 'PGRST202' || /seleccion_codigo_ok/.test(m)) return 'falta configurar el código del equipo en Supabase (sql/codigo_equipo.sql)';
-    if ((code === '42501' || /row-level security/i.test(m)) && !esAdmin()) return 'no tenés permiso: es de otro selector o lo hace solo el código del equipo';
     if (code === '42501' || /row-level security/i.test(m)) return 'el código del equipo no es válido (¿lo cambiaron?). Tocá Salir y volvé a ingresarlo';
     if (code === '23505') return /numero/i.test(m + (error?.details || '')) ? 'el número de vacante ya existe (correr sql/numero_vacante_libre.sql)' : 'ya existe un registro igual (DNI o postulante repetido)';
     if (code === 'PGRST204' || /column .* (does not exist|of .* in the schema cache)/i.test(m)) return `faltan columnas nuevas en Supabase (correr sql/${/estado_nomina|nomina_detalle|foto_url/.test(m) ? 'nomina_y_fotos' : /seleccion_postulantes/.test(m) ? 'sync_base_drive' : 'solicitud_tal_cual'}.sql)`;
@@ -97,11 +96,10 @@ async function recargarPostulantes() {
 async function loadData() {
     // Locales y zonas son de consulta: si todavía no existen las tablas, el portal funciona igual
     const opcional = p => p.catch(e => { console.warn('Sin locales/zonas:', msgError(e)); return []; });
-    const [bs, ps, ls, zs, aj] = await Promise.all([fetchTodo('seleccion_busquedas', BUSQUEDA_SELECT), fetchTodo('seleccion_postulantes'),
-        opcional(fetchTodo('seleccion_locales')), opcional(fetchTodo('seleccion_zonas', '*', 'localidad')), traerAjenas()]);
-    _firmaDatos = JSON.stringify([bs, ps, aj]);   // para la actualización sola: qué es lo que ya se ve
+    const [bs, ps, ls, zs] = await Promise.all([fetchTodo('seleccion_busquedas', BUSQUEDA_SELECT), fetchTodo('seleccion_postulantes'),
+        opcional(fetchTodo('seleccion_locales')), opcional(fetchTodo('seleccion_zonas', '*', 'localidad'))]);
+    _firmaDatos = JSON.stringify([bs, ps]);   // para la actualización sola: qué es lo que ya se ve
     repartirBusquedas(bs);
-    busquedasAjenas = aj;
     postulantes = ps;
     locales = ls.filter(l => l.activo !== false);
     zonasLocalidad = zs;
@@ -109,16 +107,8 @@ async function loadData() {
     indexarLocales();
 }
 
-// Selector: de las vacantes de otros solo llega quién está colocado y en qué estado (sin número ni local),
-// para que la Base no lo muestre como disponible
-async function traerAjenas() {
-    if (esAdmin()) return [];
-    const { data, error } = await sb.rpc('seleccion_vacantes_ajenas');
-    if (error) { console.warn('Vacantes de otros selectores:', msgError(error)); return busquedasAjenas; }
-    return (data || []).map(r => ({ ...r, ajena: true, numero: '', local: 'Vacante de otro selector' }));
-}
-// Cómo nombrar una vacante en los avisos (las de otros selectores no tienen número ni local)
-const refVacante = b => b.ajena ? 'una vacante de otro selector' : `${b.numero} (${b.local})`;
+// Cómo nombrar una vacante en los avisos (a un selector no se le muestran las de otros)
+const refVacante = b => esMia(b) ? `${b.numero} (${b.local})` : 'una vacante de otro selector';
 
 // Tablero = las que no se archivaron con "Limpiar semana"; las archivadas quedan para Estadísticas
 function repartirBusquedas(bs) {
@@ -132,13 +122,13 @@ function todasLasBusquedas() { return busquedas.concat(busquedasArchivadas); }
 // así no se corta el conteo de demora. Se baja el Excel con todo el tablero y no se borra nada: lo archivado
 // sigue contando en Estadísticas.
 async function limpiarSemana() {
-    const n = busquedas.length;
+    const tablero = misBusquedas(), n = tablero.length;   // un selector limpia solo sus vacantes
     if (!n) { toast('El tablero ya está vacío'); return; }
-    const salen = busquedas.filter(b => b.estado === 'COMUNICADO'), quedan = n - salen.length;
+    const salen = tablero.filter(b => b.estado === 'COMUNICADO'), quedan = n - salen.length;
     if (!salen.length) { toast(`No hay vacantes en COMUNICADO para sacar: las ${n} siguen en el tablero`); return; }
     if (!(await confirmar(`¿Limpiar el tablero? Salen las ${salen.length} vacante${salen.length === 1 ? '' : 's'} en COMUNICADO y ${quedan === 1 ? 'queda 1' : `quedan ${quedan}`} (siguen con su conteo de demora). Se descarga una copia en Excel con todo el tablero. No se borra nada: siguen contando en Estadísticas.`, 'Limpiar semana'))) return;
     // Primero la copia en Excel: si no se puede bajar, no se limpia nada
-    try { await descargarExcelSemana(busquedas.slice()); }
+    try { await descargarExcelSemana(tablero.slice()); }
     catch (e) { toast('No se pudo generar el Excel: ' + (e.message || e) + '. No se limpió nada.', true); return; }
     // De a tandas: muchos ids juntos no entran en un solo pedido
     const cuando = new Date().toISOString(), todosIds = salen.map(b => b.id), data = [];
@@ -152,7 +142,7 @@ async function limpiarSemana() {
     busquedas.filter(b => ids.has(b.id)).forEach(b => { b.archivada = data.find(r => r.id === b.id).archivada; busquedasArchivadas.push(b); });
     busquedas = busquedas.filter(b => !ids.has(b.id));
     refreshView();
-    toast(`Tablero limpio ✓ ${ids.size} en COMUNICADO archivada${ids.size === 1 ? '' : 's'} (siguen en Estadísticas) · ${busquedas.length} siguen en el tablero`);
+    toast(`Tablero limpio ✓ ${ids.size} en COMUNICADO archivada${ids.size === 1 ? '' : 's'} (siguen en Estadísticas) · ${misBusquedas().length} siguen en el tablero`);
 }
 
 // Después de guardar algo de UNA vacante (o sus comentarios) se vuelve a pedir solo esa, no todo.
@@ -262,13 +252,12 @@ async function actualizarSolo() {
     const foco = document.activeElement;
     if (foco && /^(INPUT|SELECT|TEXTAREA)$/.test(foco.tagName)) return;                // está escribiendo
     try {
-        const [bs, ps, aj] = await Promise.all([fetchTodo('seleccion_busquedas', BUSQUEDA_SELECT), fetchTodo('seleccion_postulantes'), traerAjenas()]);
-        const firma = JSON.stringify([bs, ps, aj]);
+        const [bs, ps] = await Promise.all([fetchTodo('seleccion_busquedas', BUSQUEDA_SELECT), fetchTodo('seleccion_postulantes')]);
+        const firma = JSON.stringify([bs, ps]);
         if (firma === _firmaDatos) return;
         if (document.querySelector('.modal-bg:not(.hidden), [role="dialog"]') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return;
         _firmaDatos = firma;
         repartirBusquedas(bs);
-        busquedasAjenas = aj;
         postulantes = ps;
         indexarPostulantes();
         refreshView();
@@ -628,7 +617,7 @@ async function updatePostulanteField(id, field, val) {
 async function removePostulante(id) {
     const p = postulantesById.get(id);
     const v = vacanteDe(id);
-    if (!(await confirmar(`¿Eliminar a ${nombrePostulante(p)} de la base?${v ? ` En ${v.ajena ? 'una vacante de otro selector' : v.numero} quedan cargados sus datos (sin vínculo a la base).` : ''} Esta acción no se puede deshacer.`))) return;
+    if (!(await confirmar(`¿Eliminar a ${nombrePostulante(p)} de la base?${v ? ` En ${esMia(v) ? v.numero : 'una vacante de otro selector'} quedan cargados sus datos (sin vínculo a la base).` : ''} Esta acción no se puede deshacer.`))) return;
     const { error } = await sb.from('seleccion_postulantes').delete().eq('id', id);
     if (error) { toast('Error al eliminar: ' + msgError(error), true); return; }
     postulantes = postulantes.filter(x => x.id !== id);

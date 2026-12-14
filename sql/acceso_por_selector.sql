@@ -1,18 +1,14 @@
 -- ══════════════════════════════════════════════════════════════════════════
---  ACCESO POR SELECTOR: cada selector entra con su código y ve solo sus vacantes
+--  CÓDIGO PERSONAL POR SELECTOR
 -- ──────────────────────────────────────────────────────────────────────────
---  Correr DESPUÉS de codigo_equipo.sql y bloqueo_por_vacante.sql.
+--  Correr DESPUÉS de codigo_equipo.sql.
 --
---  · El código del equipo no cambia y pasa a ser el acceso de administración:
---    ve y edita todo. Lo siguen usando el Apps Script y las sincronizaciones.
---  · Cada selector tiene un código personal (se define en el portal, en Equipo,
---    entrando con el código del equipo). Con ese código:
---      - Vacantes y sus comentarios: solo las suyas (columna selector).
---      - Base de postulantes: completa (ver y editar).
---      - Equipo, locales, zonas, bloqueados e ingresos: solo lectura.
---      - De las vacantes de otros solo sabe qué postulante está ocupado y en qué
---        estado (seleccion_vacantes_ajenas), para no colocar dos veces a la misma persona.
---      - Estadísticas (cumplimiento), zonal, onboarding y sincronizaciones: no.
+--  · El código del equipo no cambia: entra con acceso completo (admin) y lo
+--    siguen usando el Apps Script y las sincronizaciones.
+--  · Cada selector puede tener un código personal (se lo da Equipo en el portal,
+--    entrando con el código del equipo). Con ese código entra al portal igual que
+--    con el del equipo, y el portal le muestra solo sus vacantes y le oculta
+--    Estadísticas. El filtro es de pantalla: la base le responde todo.
 --  · Mientras nadie tenga código personal, el portal funciona igual que antes.
 --
 --  CÓMO EJECUTAR: Supabase → ats-gastronomico → SQL Editor → pegá todo y Run.
@@ -34,21 +30,38 @@ language sql immutable set search_path = public, extensions as $$
     select encode(extensions.digest(trim(coalesce(v, '')), 'sha256'), 'hex');
 $$;
 
--- Selector dueño del código que vino en la consulta (null con el código del equipo o uno inválido)
+create or replace function public.seleccion_hash_header_() returns text
+language sql stable set search_path = public, extensions as $$
+    select seleccion_hash_codigo_(current_setting('request.headers', true)::json ->> 'x-codigo-equipo');
+$$;
+
+-- Solo el código del equipo (lo que antes hacía seleccion_codigo_ok)
+create or replace function public.seleccion_codigo_equipo_ok() returns boolean
+language sql stable security definer set search_path = public, extensions as $$
+    select exists (select 1 from seleccion_config c where c.codigo_hash = seleccion_hash_header_());
+$$;
+
+-- Selector dueño del código personal que vino en la consulta (null si no es uno personal válido)
 create or replace function public.seleccion_mi_selector() returns text
 language sql stable security definer set search_path = public, extensions as $$
     select e.nombre
     from seleccion_codigos c join seleccion_equipo e on e.id = c.equipo_id
-    where e.activo
-      and c.codigo_hash = seleccion_hash_codigo_(current_setting('request.headers', true)::json ->> 'x-codigo-equipo')
+    where e.activo and c.codigo_hash = seleccion_hash_header_()
     limit 1;
+$$;
+
+-- Todas las reglas de acceso y funciones del portal usan seleccion_codigo_ok():
+-- desde ahora aceptan el código del equipo o uno personal válido.
+create or replace function public.seleccion_codigo_ok() returns boolean
+language sql stable security definer set search_path = public, extensions as $$
+    select seleccion_codigo_equipo_ok() or seleccion_mi_selector() is not null;
 $$;
 
 -- Login del portal: { ok, rol: 'admin' | 'selector', selector }
 create or replace function public.seleccion_mi_acceso() returns jsonb
 language sql stable security definer set search_path = public as $$
     select case
-        when seleccion_codigo_ok() then jsonb_build_object('ok', true, 'rol', 'admin')
+        when seleccion_codigo_equipo_ok() then jsonb_build_object('ok', true, 'rol', 'admin')
         when seleccion_mi_selector() is not null
             then jsonb_build_object('ok', true, 'rol', 'selector', 'selector', seleccion_mi_selector())
         else jsonb_build_object('ok', false)
@@ -56,78 +69,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.seleccion_mi_acceso() to anon, authenticated;
 
--- ── Vacantes: con el código del equipo, todas; con uno personal, solo las del selector ──
-drop policy if exists "Portal: código del equipo" on public.seleccion_busquedas;
-drop policy if exists "Portal: equipo o selector" on public.seleccion_busquedas;
-create policy "Portal: equipo o selector" on public.seleccion_busquedas for all to anon, authenticated
-    using ((select public.seleccion_codigo_ok())
-        or lower(trim(selector)) = (select lower(trim(public.seleccion_mi_selector()))))
-    with check ((select public.seleccion_codigo_ok())
-        or lower(trim(selector)) = (select lower(trim(public.seleccion_mi_selector()))));
-
--- Comentarios: los de las vacantes que se ven (el exists respeta la regla de arriba)
-drop policy if exists "Portal: código del equipo" on public.seleccion_comentarios;
-drop policy if exists "Portal: equipo o selector" on public.seleccion_comentarios;
-create policy "Portal: equipo o selector" on public.seleccion_comentarios for all to anon, authenticated
-    using ((select public.seleccion_codigo_ok())
-        or ((select public.seleccion_mi_selector()) is not null
-            and exists (select 1 from public.seleccion_busquedas b where b.id = busqueda_id)))
-    with check ((select public.seleccion_codigo_ok())
-        or ((select public.seleccion_mi_selector()) is not null
-            and exists (select 1 from public.seleccion_busquedas b where b.id = busqueda_id)));
-
--- Base de postulantes completa para los selectores (se suma a "Portal: código del equipo")
-drop policy if exists "Portal: selector" on public.seleccion_postulantes;
-create policy "Portal: selector" on public.seleccion_postulantes for all to anon, authenticated
-    using ((select public.seleccion_mi_selector()) is not null)
-    with check ((select public.seleccion_mi_selector()) is not null);
-
--- Solo lectura para los selectores (escribir sigue siendo con el código del equipo)
-do $$
-declare t text;
-begin
-    foreach t in array array['seleccion_equipo', 'seleccion_locales', 'seleccion_zonas', 'seleccion_bloqueados', 'seleccion_ingresos'] loop
-        execute format('drop policy if exists "Portal: selector lee" on public.%I', t);
-        execute format('create policy "Portal: selector lee" on public.%I for select to anon, authenticated using ((select public.seleccion_mi_selector()) is not null)', t);
-    end loop;
-end $$;
-
--- ── Postulantes ocupados en vacantes de otros selectores (sin datos de la vacante) ──
-create or replace function public.seleccion_vacantes_ajenas()
-returns table (id bigint, postulante_id bigint, estado text, status text, archivada timestamptz, ingreso date)
-language sql stable security definer set search_path = public as $$
-    select b.id, b.postulante_id, b.estado, b.status, b.archivada, b.ingreso
-    from seleccion_busquedas b
-    cross join lateral (select seleccion_mi_selector() as s) m
-    where m.s is not null
-      and b.postulante_id is not null
-      and lower(trim(coalesce(b.selector, ''))) <> lower(trim(m.s));
-$$;
-grant execute on function public.seleccion_vacantes_ajenas() to anon, authenticated;
-
--- ── "Enviar a BLOQUEADOS" y "Dejar en base": también el selector de esa vacante ──
-create or replace function public.seleccion_puede_vacante_(p_id bigint) returns boolean
-language sql stable security definer set search_path = public as $$
-    select seleccion_codigo_ok() or exists (
-        select 1 from seleccion_busquedas b
-        where b.id = p_id and lower(trim(b.selector)) = lower(trim(seleccion_mi_selector())));
-$$;
-
--- Se cambia solo el control de acceso de las funciones que ya están en la base (el resto queda igual)
-do $$
-declare f text; def text;
-begin
-    foreach f in array array['public.seleccion_vacante_bloquear(bigint)', 'public.seleccion_vacante_dejar_en_base(bigint)'] loop
-        def := pg_get_functiondef(f::regprocedure);
-        continue when position('seleccion_puede_vacante_(p_id)' in def) > 0;   -- ya aplicado
-        if position('if not seleccion_codigo_ok() then' in def) = 0 then
-            raise exception 'No encontré el control de código en %: revisarlo a mano', f;
-        end if;
-        execute replace(def, 'if not seleccion_codigo_ok() then', 'if not seleccion_puede_vacante_(p_id) then');
-    end loop;
-end $$;
-
--- ── Definir, cambiar o quitar el código personal ──
+-- ── Definir, cambiar o quitar el código personal (solo con el código del equipo) ──
 -- Desde el SQL Editor:  select seleccion_guardar_codigo_selector_(<id de seleccion_equipo>, 'codigo-nuevo');
 -- (con '' se quita). Desde el portal lo hace Equipo con seleccion_definir_codigo_selector.
 create or replace function public.seleccion_guardar_codigo_selector_(p_equipo_id bigint, nuevo text) returns text
@@ -160,7 +102,7 @@ revoke execute on function public.seleccion_guardar_codigo_selector_(bigint, tex
 create or replace function public.seleccion_definir_codigo_selector(p_equipo_id bigint, nuevo text) returns text
 language plpgsql volatile security definer set search_path = public as $$
 begin
-    if not seleccion_codigo_ok() then
+    if not seleccion_codigo_equipo_ok() then
         raise exception 'Solo con el código del equipo' using errcode = '42501';
     end if;
     return seleccion_guardar_codigo_selector_(p_equipo_id, nuevo);
@@ -171,23 +113,15 @@ grant execute on function public.seleccion_definir_codigo_selector(bigint, text)
 -- Equipo (con el código del equipo): quiénes ya tienen código personal
 create or replace function public.seleccion_codigos_cargados() returns setof bigint
 language sql stable security definer set search_path = public as $$
-    select equipo_id from seleccion_codigos where seleccion_codigo_ok();
+    select equipo_id from seleccion_codigos where seleccion_codigo_equipo_ok();
 $$;
 grant execute on function public.seleccion_codigos_cargados() to anon, authenticated;
 
 -- ══════════════════════════════════════════════════════════════════════════
---  DESHACER (vuelve al código único; los códigos personales dejan de servir)
+--  DESHACER (los códigos personales dejan de servir; el del equipo sigue igual)
 -- ──────────────────────────────────────────────────────────────────────────
--- drop policy if exists "Portal: equipo o selector" on public.seleccion_busquedas;
--- drop policy if exists "Portal: equipo o selector" on public.seleccion_comentarios;
--- create policy "Portal: código del equipo" on public.seleccion_busquedas for all to anon, authenticated
---     using ((select public.seleccion_codigo_ok())) with check ((select public.seleccion_codigo_ok()));
--- create policy "Portal: código del equipo" on public.seleccion_comentarios for all to anon, authenticated
---     using ((select public.seleccion_codigo_ok())) with check ((select public.seleccion_codigo_ok()));
--- drop policy if exists "Portal: selector" on public.seleccion_postulantes;
--- drop policy if exists "Portal: selector lee" on public.seleccion_equipo;
--- drop policy if exists "Portal: selector lee" on public.seleccion_locales;
--- drop policy if exists "Portal: selector lee" on public.seleccion_zonas;
--- drop policy if exists "Portal: selector lee" on public.seleccion_bloqueados;
--- drop policy if exists "Portal: selector lee" on public.seleccion_ingresos;
+-- create or replace function public.seleccion_codigo_ok() returns boolean
+-- language sql stable security definer set search_path = public, extensions as $$
+--     select public.seleccion_codigo_equipo_ok();
+-- $$;
 -- delete from public.seleccion_codigos;

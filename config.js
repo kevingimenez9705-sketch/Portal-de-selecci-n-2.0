@@ -26,9 +26,12 @@ if (!window.supabase) {
 const CODIGO_KEY = 'portalSeleccion.codigoEquipo';
 let sb = null, codigoEquipo = '';
 // Con el código del equipo se ve todo (admin). Con un código personal (sql/acceso_por_selector.sql) el
-// selector usa todo el portal menos Estadísticas y las vacantes de otros selectores.
+// selector usa todo el portal, pero la pantalla le oculta Estadísticas y las vacantes de otros selectores.
+// Es un filtro de pantalla: los datos llegan completos (el importador, el mapa y los avisos los necesitan).
 let rolAcceso = 'admin', miSelector = '';
 const esAdmin = () => rolAcceso !== 'selector';
+const esMia = b => esAdmin() || normTxt(b.selector) === normTxt(miSelector);
+const misBusquedas = () => esAdmin() ? busquedas : busquedas.filter(esMia);
 function crearCliente(codigo) {
     codigoEquipo = codigo;
     sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -138,7 +141,6 @@ const COLORES_EQUIPO = ['#6a4c93', '#9b2226', '#ca6702', '#005f73', '#2d6a4f', '
 let busquedas = [];        // vacantes del tablero (cada una con .comentarios)
 let busquedasArchivadas = [];   // las que sacó "Limpiar semana": no se ven en el tablero pero cuentan en Estadísticas
 let postulantes = [];      // base de postulantes
-let busquedasAjenas = [];  // selector: vacantes de otros con alguien colocado (solo postulante y estado)
 let equipo = [];           // seleccion_equipo (lista de selectores)
 let locales = [];          // seleccion_locales: zona, localidad, dirección y razón social de cada local
 let zonasLocalidad = [];   // seleccion_zonas: localidad de residencia → zona y cercanas

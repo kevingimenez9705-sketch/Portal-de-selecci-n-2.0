@@ -152,7 +152,7 @@ const motivoTexto = p => motivoBloqueo(p)?.motivo || p.observaciones || (_motivo
 const COL_PERSONA = [['nombre', 'Postulante', x => nombrePostulante(x.p)], ['zona', 'Zona', x => zonaDe(x.p.zona)],
     ['localidad', 'Localidad', x => tituloTxt(x.p.localidad)]];
 const COLS_INFORME = {
-    ingresaron: [...COL_PERSONA, ['vacante', 'Vacante', x => vacIngreso(x.p)?.local || ''], ['ingreso', 'Primer día', x => vacIngreso(x.p)?.ingreso || '', 'fecha']],
+    ingresaron: [...COL_PERSONA, ['vacante', 'Vacante', x => { const b = vacIngreso(x.p); return !b ? '' : esMia(b) ? b.local || '' : 'Otro selector'; }], ['ingreso', 'Primer día', x => vacIngreso(x.p)?.ingreso || '', 'fecha']],
     bloqueados: [...COL_PERSONA, ['motivo', 'Motivo', x => motivoTexto(x.p)], ['desde', 'Desde', x => String(motivoBloqueo(x.p)?.fecha || '').slice(0, 10), 'fecha']],
     descartados: [...COL_PERSONA, ['obs', 'Observaciones', x => x.p.observaciones || '']]
 };
@@ -208,7 +208,7 @@ function filaListado(p) {
     const ficha = `<td class="dojo-acc"><button type="button" class="dojo-btn" onclick="openPostulanteModal(${p.id})" title="Ver o cambiar el estado">Ver ficha</button></td>`;
     if (informeLista === 'ingresaron') {
         const b = vacIngreso(p);
-        return `<tr>${persona}<td>${b?.ajena ? 'Otro selector' : b ? `<button type="button" class="dojo-link" data-num="${esc(b.numero)}" onclick="verEnPipeline(this.dataset.num)">${esc(b.numero)}</button> · ${esc(b.local)}<div class="dojo-meta">${esc(b.puesto || '')}</div>` : '—'}</td>
+        return `<tr>${persona}<td>${b && !esMia(b) ? 'Otro selector' : b ? `<button type="button" class="dojo-link" data-num="${esc(b.numero)}" onclick="verEnPipeline(this.dataset.num)">${esc(b.numero)}</button> · ${esc(b.local)}<div class="dojo-meta">${esc(b.puesto || '')}</div>` : '—'}</td>
             <td>${b?.ingreso ? fmtFecha(b.ingreso) : '—'}</td>${ficha}</tr>`;
     }
     if (informeLista === 'bloqueados') {

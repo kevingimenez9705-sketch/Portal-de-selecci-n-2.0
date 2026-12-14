@@ -384,7 +384,7 @@ function descargarBaseCSV() {
         'CUIL', 'Nacionalidad', 'Tel. emergencia', 'Sugerido para', 'Origen'];
     const rows = postulantes.map(p => [p.nombre, p.apellido, p.dni, p.telefono, p.email, p.fecha_nacimiento, p.zona, p.localidad, p.sede_entrevista, p.fecha_entrevista,
         p.puesto_interes, p.horario, p.curso_manipulacion, p.antecedentes, p.estado, disponibilidad(p),
-        vacantesDe(p.id).map(b => `${b.numero} ${b.local} (${b.estado || 'sin estado'})`).join(' | '), p.observaciones, p.id_postulante,
+        vacantesDe(p.id).map(b => `${esMia(b) ? b.numero + ' ' + b.local : 'Otro selector'} (${b.estado || 'sin estado'})`).join(' | '), p.observaciones, p.id_postulante,
         p.cuil, p.nacionalidad, p.tel_emergencia, p.sugerido_para, p.origen]);
     descargarCSV(`base_postulantes_${today()}.csv`, headers, rows);
     toast('Base descargada ✓');

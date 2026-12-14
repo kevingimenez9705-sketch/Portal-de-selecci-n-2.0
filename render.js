@@ -105,7 +105,7 @@ function renderSelectorChips() {
 }
 // Pestañas de marca: total de vacantes de cada una (del selector elegido)
 function renderConteoMarcas() {
-    const base = busquedas.filter(b => contable(b) && pasaSelector(b));
+    const base = misBusquedas().filter(b => contable(b) && pasaSelector(b));
     document.querySelectorAll('#marca-tabs [data-marca]').forEach(btn => {
         const n = btn.querySelector('.seg-n');
         if (n) n.textContent = base.filter(b => !btn.dataset.marca || b.marca === btn.dataset.marca).length;
@@ -192,7 +192,7 @@ function cubierta(b) { return b.status === 'Cerrada' || b.status === 'Finalizada
 function vacanteAbierta(b) { return b.status === 'Proceso' || b.status === 'Pausada'; }
 // Un local EXCEDIDO no es búsqueda activa: no cuenta en los números ni en las estadísticas
 function cuentaComoActiva(b) { return b.estado_nomina !== 'EXCEDIDO'; }
-function vacantesLibres() { return busquedas.filter(b => vacanteAbierta(b) && !tienePersona(b)); }
+function vacantesLibres() { return misBusquedas().filter(b => vacanteAbierta(b) && !tienePersona(b)); }
 
 // ══════════════════════════════════════════════
 //  GRILLA DE VACANTES (columnas de la hoja Solicitudes)
@@ -279,8 +279,7 @@ function celda(b, c) {
     const v = b[c.f];
     const on = `onchange="updateField(${b.id},'${c.f}',this.value)"`;
     switch (c.tipo) {
-        case 'selector': return esAdmin() ? `<select class="celda" ${on}>${optionsHtml(selectores(), v, '—')}</select>`
-            : `<select class="celda" disabled title="Solo con el código del equipo">${optionsHtml([v].filter(Boolean), v, '—')}</select>`;
+        case 'selector': return `<select class="celda" ${on}>${optionsHtml(selectores(), v, '—')}</select>`;
         case 'select':
             // Puestos de jerarquía (encargado, gerente, entrenador): letra resaltada
             if (c.f === 'puesto') return `<select class="celda${PUESTOS_JERARQUIA.includes(v) ? ' puesto-jerarquia' : ''}" ${on}>${optionsHtml(c.ops, v, '—')
@@ -363,7 +362,7 @@ function kpisBusquedasHtml(todas) {
 // Vacantes: referencia de nómina y botones (las tarjetas quedaron solo en Estadísticas).
 // Respetan la marca y el selector elegidos, no el resto de los filtros.
 function renderKPIs() {
-    const todas = busquedas.filter(b => pasaSelector(b) && (!marcaActiva || b.marca === marcaActiva));
+    const todas = misBusquedas().filter(b => pasaSelector(b) && (!marcaActiva || b.marca === marcaActiva));
     renderLeyendaNomina(todas.filter(vacanteAbierta));
     renderSelectorChips();
     renderConteoMarcas();
@@ -398,7 +397,7 @@ function applyFilters() { resetPaginado(); refreshView(); }
 // Filtros de los encabezados (filtros.js) + pestaña de marca
 function computeFilteredIds() {
     marcarFiltrosActivos();
-    return busquedas.filter(b => pasaFiltros(b)).reduce((set, b) => set.add(b.id), new Set());
+    return misBusquedas().filter(b => pasaFiltros(b)).reduce((set, b) => set.add(b.id), new Set());
 }
 
 function actualizarFiltroRegional() { /* la regional se filtra desde su encabezado */ }
@@ -496,9 +495,8 @@ function renderDetalle(id) {
 //  BASE DE POSTULANTES
 // ══════════════════════════════════════════════
 // También las limpiadas del tablero: quien ingresó sigue figurando como ingresado en la Base
-// y las de otros selectores (busquedasAjenas, solo con código personal)
-function vacantesDe(pid) { return todasLasBusquedas().concat(busquedasAjenas).filter(b => b.postulante_id === pid); }
-function vacanteDe(pid) { return busquedas.concat(busquedasAjenas.filter(b => !b.archivada)).find(b => b.postulante_id === pid && vacanteAbierta(b)) || null; }
+function vacantesDe(pid) { return todasLasBusquedas().filter(b => b.postulante_id === pid); }
+function vacanteDe(pid) { return busquedas.find(b => b.postulante_id === pid && vacanteAbierta(b)) || null; }
 function disponibilidad(p) {
     const vs = vacantesDe(p.id);
     if (vs.some(b => b.estado === 'COMUNICADO' || cubierta(b))) return 'Ingresó';
@@ -607,7 +605,7 @@ function renderPostulanteRow(p, disp, libres) {
             <div style="margin-top:4px"><span class="tag ${dispClass}">${disp}</span></div>
             <textarea class="inline-input" rows="2" style="margin-top:4px" placeholder="Observaciones…" onchange="updatePostulanteField(${p.id},'observaciones',this.value)">${esc(p.observaciones)}</textarea>
         </td>
-        <td>${vs.length ? vs.map(b => b.ajena ? `
+        <td>${vs.length ? vs.map(b => !esMia(b) ? `
             <span class="vac-chip vac-chip-ajena ${cubierta(b) ? 'cand-ok' : ''}" title="La lleva otro selector">
                 <strong>Otro selector</strong><br><span>${esc(b.estado || 'Sin estado')}</span>
             </span>` : `
@@ -635,8 +633,7 @@ function openNuevaBusqueda() {
     document.getElementById('n-jornada').value = 'ROTATIVO';
     document.getElementById('n-inicio').value = today();
     document.getElementById('n-cantidad').value = 1;
-    document.getElementById('n-selector').innerHTML = esAdmin() ? optionsHtml(selectores(), selectorUnico(), '— Sin asignar —')
-        : optionsHtml([miSelector], miSelector);
+    document.getElementById('n-selector').innerHTML = optionsHtml(selectores(), esAdmin() ? selectorUnico() : miSelector, '— Sin asignar —');
     openModal('modal-nueva');
 }
 

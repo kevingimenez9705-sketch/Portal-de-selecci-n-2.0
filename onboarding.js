@@ -43,7 +43,7 @@ function faltaParaCitar(b) {
 }
 
 function openOnboarding() {
-    onbMarcados = new Set(busquedas.filter(b => citableOnb(b) && !faltaParaCitar(b).length).map(b => b.id));
+    onbMarcados = new Set(misBusquedas().filter(b => citableOnb(b) && !faltaParaCitar(b).length).map(b => b.id));
     ['onb-fecha', 'onb-primer-dia'].forEach(id => { document.getElementById(id).value = ''; });
     document.getElementById('onb-hora').innerHTML = optionsHtml(HORAS_CITACION, '', '— Hora —');
     renderOnboarding();
@@ -51,13 +51,13 @@ function openOnboarding() {
 }
 
 function renderOnboarding() {
-    const alertas = busquedas.filter(alertaZonalVencida).sort((a, b) => String(a.fecha_estado).localeCompare(String(b.fecha_estado)));
-    const listos = busquedas.filter(citableOnb).sort((a, b) => (a.marca || '').localeCompare(b.marca || '') || String(a.numero).localeCompare(String(b.numero)));
-    const cola = busquedas.filter(b => enColaOnb(b) && vacanteAbierta(b));
+    const alertas = misBusquedas().filter(alertaZonalVencida).sort((a, b) => String(a.fecha_estado).localeCompare(String(b.fecha_estado)));
+    const listos = misBusquedas().filter(citableOnb).sort((a, b) => (a.marca || '').localeCompare(b.marca || '') || String(a.numero).localeCompare(String(b.numero)));
+    const cola = misBusquedas().filter(b => enColaOnb(b) && vacanteAbierta(b));
     // No salieron y ya no se pueden citar desde la lista (la vacante cambió antes del envío)
-    const noSalieron = busquedas.filter(b => b.onb_error && !enColaOnb(b) && !citableOnb(b));
+    const noSalieron = misBusquedas().filter(b => b.onb_error && !enColaOnb(b) && !citableOnb(b));
     // Ya enviados (aunque después hayan pasado a HUELLA o COMUNICADO)
-    const citados = busquedas.filter(b => b.onb_enviado && !enColaOnb(b))
+    const citados = misBusquedas().filter(b => b.onb_enviado && !enColaOnb(b))
         .sort((a, b) => String(b.onb_enviado).localeCompare(String(a.onb_enviado))).slice(0, 30);
     onbMarcados.forEach(id => { if (!listos.some(b => b.id === id)) onbMarcados.delete(id); });
 
@@ -113,7 +113,7 @@ function renderOnboarding() {
 }
 
 function marcarOnb(id, si) { if (si) onbMarcados.add(id); else onbMarcados.delete(id); renderOnboarding(); }
-function marcarTodosOnb(si) { busquedas.filter(citableOnb).forEach(b => { if (si) onbMarcados.add(b.id); else onbMarcados.delete(b.id); }); renderOnboarding(); }
+function marcarTodosOnb(si) { misBusquedas().filter(citableOnb).forEach(b => { if (si) onbMarcados.add(b.id); else onbMarcados.delete(b.id); }); renderOnboarding(); }
 
 async function guardarDatoOnb(id, campo, valor) {
     const row = await guardarBusqueda(id, { [campo]: valor || null });
@@ -140,7 +140,7 @@ async function aplicarDatosOnb() {
 let _citandoOnb = false;
 async function citarOnb() {
     if (_citandoOnb) return;
-    const lista = busquedas.filter(b => citableOnb(b) && onbMarcados.has(b.id));
+    const lista = misBusquedas().filter(b => citableOnb(b) && onbMarcados.has(b.id));
     const conFaltas = lista.filter(b => faltaParaCitar(b).length);
     if (conFaltas.length) { toast(`A ${conFaltas.length} le${conFaltas.length === 1 ? '' : 's'} falta algún dato (está en rojo): completalo o desmarcalo`, true); return; }
     if (!lista.length) return;
@@ -164,7 +164,7 @@ async function citarOnb() {
 function actualizarBotonOnb() {
     const el = document.getElementById('onb-count');
     if (!el) return;
-    const n = busquedas.filter(b => alertaZonalVencida(b) || citableOnb(b)).length;
+    const n = misBusquedas().filter(b => alertaZonalVencida(b) || citableOnb(b)).length;
     el.textContent = n || '';
     el.classList.toggle('hidden', !n);
 }
