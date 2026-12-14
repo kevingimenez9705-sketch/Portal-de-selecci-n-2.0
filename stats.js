@@ -157,11 +157,12 @@ const planilla = () => cumplPlanilla || planillaRespaldo();
 const sumaPlanilla = filas => filas.reduce((a, x) => [a[0] + x.enviados, a[1] + x.total], [0, 0]);
 
 // Tablas desplegables (por semana / por mes): se recuerda si quedaron abiertas en este navegador
-const _desplegado = { semanas: true, meses: false };
-try { Object.assign(_desplegado, JSON.parse(localStorage.getItem('stats-desplegables') || '{}')); } catch (e) { /* sin storage */ }
+// Arrancan cerradas (v2: descarta lo guardado cuando la de semanas venía abierta por defecto)
+const _desplegado = { semanas: false, meses: false };
+try { Object.assign(_desplegado, JSON.parse(localStorage.getItem('stats-desplegables-v2') || '{}')); } catch (e) { /* sin storage */ }
 function toggleDesplegable(clave, el) {
     _desplegado[clave] = el.open;
-    try { localStorage.setItem('stats-desplegables', JSON.stringify(_desplegado)); } catch (e) { /* sin storage */ }
+    try { localStorage.setItem('stats-desplegables-v2', JSON.stringify(_desplegado)); } catch (e) { /* sin storage */ }
 }
 const resumenDesplegable = (hechas, total) => total ? `<span class="desp-res">${hechas}/${total} · <strong>${pctDe(hechas, total)}%</strong></span>` : '';
 
