@@ -31,7 +31,7 @@ function prepararApp() {
     aplicarAcceso();
 }
 
-// Selector con código personal: todo menos Estadísticas, Equipo y las vacantes de otros (styles.css: .solo-admin)
+// Selector con código personal: todo menos Estadísticas, Configuración (Equipo, Limpiar semana) y las vacantes de otros (styles.css: .solo-admin)
 function aplicarAcceso() {
     document.body.classList.toggle('rol-selector', !esAdmin());
     const quien = document.getElementById('acceso-quien');
