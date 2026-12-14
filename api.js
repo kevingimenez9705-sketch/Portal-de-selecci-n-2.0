@@ -5,12 +5,21 @@
 function codigoGuardado() { try { return localStorage.getItem(CODIGO_KEY) || ''; } catch (e) { return ''; } }
 function guardarCodigo(codigo) { try { codigo ? localStorage.setItem(CODIGO_KEY, codigo) : localStorage.removeItem(CODIGO_KEY); } catch (e) { /* modo incógnito: se pide en cada visita */ } }
 
-// Pregunta a la base si el código es el del equipo. Devuelve true/false, o lanza si falla la conexión.
+// Pregunta a la base qué acceso da el código: el del equipo (admin) o el personal de un selector.
+// Devuelve true/false, o lanza si falla la conexión.
 async function codigoValido(codigo) {
     crearCliente(codigo);
-    const { data, error } = await sb.rpc('seleccion_codigo_ok');
-    if (error) throw error;
-    return data === true;
+    rolAcceso = 'admin'; miSelector = '';
+    const { data, error } = await sb.rpc('seleccion_mi_acceso');
+    if (!error) {
+        if (data?.rol === 'selector') { rolAcceso = 'selector'; miSelector = data.selector || ''; }
+        return data?.ok === true;
+    }
+    // Sin sql/acceso_por_selector.sql todavía: solo existe el código del equipo
+    if (error.code !== 'PGRST202') throw error;
+    const r = await sb.rpc('seleccion_codigo_ok');
+    if (r.error) throw r.error;
+    return r.data === true;
 }
 
 async function login() {
@@ -44,6 +53,7 @@ function msgError(error) {
     const m = error?.message || code || 'error desconocido';
     if (code === '42P01' || code === 'PGRST205' || /does not exist|Could not find the table/i.test(m)) return 'faltan crear las tablas del portal en Supabase (sql/portal_seleccion.sql)';
     if (code === 'PGRST202' || /seleccion_codigo_ok/.test(m)) return 'falta configurar el código del equipo en Supabase (sql/codigo_equipo.sql)';
+    if ((code === '42501' || /row-level security/i.test(m)) && !esAdmin()) return 'no tenés permiso: es de otro selector o lo hace solo el código del equipo';
     if (code === '42501' || /row-level security/i.test(m)) return 'el código del equipo no es válido (¿lo cambiaron?). Tocá Salir y volvé a ingresarlo';
     if (code === '23505') return /numero/i.test(m + (error?.details || '')) ? 'el número de vacante ya existe (correr sql/numero_vacante_libre.sql)' : 'ya existe un registro igual (DNI o postulante repetido)';
     if (code === 'PGRST204' || /column .* (does not exist|of .* in the schema cache)/i.test(m)) return `faltan columnas nuevas en Supabase (correr sql/${/estado_nomina|nomina_detalle|foto_url/.test(m) ? 'nomina_y_fotos' : /seleccion_postulantes/.test(m) ? 'sync_base_drive' : 'solicitud_tal_cual'}.sql)`;
@@ -87,16 +97,28 @@ async function recargarPostulantes() {
 async function loadData() {
     // Locales y zonas son de consulta: si todavía no existen las tablas, el portal funciona igual
     const opcional = p => p.catch(e => { console.warn('Sin locales/zonas:', msgError(e)); return []; });
-    const [bs, ps, ls, zs] = await Promise.all([fetchTodo('seleccion_busquedas', BUSQUEDA_SELECT), fetchTodo('seleccion_postulantes'),
-        opcional(fetchTodo('seleccion_locales')), opcional(fetchTodo('seleccion_zonas', '*', 'localidad'))]);
-    _firmaDatos = JSON.stringify([bs, ps]);   // para la actualización sola: qué es lo que ya se ve
+    const [bs, ps, ls, zs, aj] = await Promise.all([fetchTodo('seleccion_busquedas', BUSQUEDA_SELECT), fetchTodo('seleccion_postulantes'),
+        opcional(fetchTodo('seleccion_locales')), opcional(fetchTodo('seleccion_zonas', '*', 'localidad')), traerAjenas()]);
+    _firmaDatos = JSON.stringify([bs, ps, aj]);   // para la actualización sola: qué es lo que ya se ve
     repartirBusquedas(bs);
+    busquedasAjenas = aj;
     postulantes = ps;
     locales = ls.filter(l => l.activo !== false);
     zonasLocalidad = zs;
     indexarPostulantes();
     indexarLocales();
 }
+
+// Selector: de las vacantes de otros solo llega quién está colocado y en qué estado (sin número ni local),
+// para que la Base no lo muestre como disponible
+async function traerAjenas() {
+    if (esAdmin()) return [];
+    const { data, error } = await sb.rpc('seleccion_vacantes_ajenas');
+    if (error) { console.warn('Vacantes de otros selectores:', msgError(error)); return busquedasAjenas; }
+    return (data || []).map(r => ({ ...r, ajena: true, numero: '', local: 'Vacante de otro selector' }));
+}
+// Cómo nombrar una vacante en los avisos (las de otros selectores no tienen número ni local)
+const refVacante = b => b.ajena ? 'una vacante de otro selector' : `${b.numero} (${b.local})`;
 
 // Tablero = las que no se archivaron con "Limpiar semana"; las archivadas quedan para Estadísticas
 function repartirBusquedas(bs) {
@@ -186,7 +208,7 @@ async function initApp() {
 // Botón Actualizar: primero el Apps Script cruza Drive ↔ portal (si está publicado), después se recargan los datos
 let _sincronizando = false;
 async function actualizarTodo() {
-    if (!SYNC_DRIVE_URL) return recargarDatos();
+    if (!SYNC_DRIVE_URL || !esAdmin()) return recargarDatos();
     if (_sincronizando) return;
     _sincronizando = true;
     const btn = document.getElementById('btn-actualizar');
@@ -240,12 +262,13 @@ async function actualizarSolo() {
     const foco = document.activeElement;
     if (foco && /^(INPUT|SELECT|TEXTAREA)$/.test(foco.tagName)) return;                // está escribiendo
     try {
-        const [bs, ps] = await Promise.all([fetchTodo('seleccion_busquedas', BUSQUEDA_SELECT), fetchTodo('seleccion_postulantes')]);
-        const firma = JSON.stringify([bs, ps]);
+        const [bs, ps, aj] = await Promise.all([fetchTodo('seleccion_busquedas', BUSQUEDA_SELECT), fetchTodo('seleccion_postulantes'), traerAjenas()]);
+        const firma = JSON.stringify([bs, ps, aj]);
         if (firma === _firmaDatos) return;
         if (document.querySelector('.modal-bg:not(.hidden), [role="dialog"]') || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return;
         _firmaDatos = firma;
         repartirBusquedas(bs);
+        busquedasAjenas = aj;
         postulantes = ps;
         indexarPostulantes();
         refreshView();
@@ -500,7 +523,7 @@ async function colocarEnVacante(postulanteId, busquedaId) {
     if (p.estado === 'Bloqueado' || p.estado === 'Descartado') { toast(`${nombrePostulante(p)} está "${p.estado}" en la base: cambiá su estado antes de colocarlo`, true); return false; }
     if (tienePersona(b) && !(await confirmar(`La vacante ${b.numero} ya tiene a ${nombreCompleto(b) || 'alguien'} cargado. ¿Reemplazarlo por ${nombrePostulante(p)}? El anterior queda en el historial.`, 'Reemplazar'))) return false;
     const otra = vacanteDe(postulanteId);
-    if (otra && otra.id !== busquedaId && !(await confirmar(`${nombrePostulante(p)} ya está en ${otra.numero} (${otra.local}). ¿Colocarlo igual en ${b.numero}?`))) return false;
+    if (otra && otra.id !== busquedaId && !(await confirmar(`${nombrePostulante(p)} ya está en ${refVacante(otra)}. ¿Colocarlo igual en ${b.numero}?`))) return false;
     if (tienePersona(b)) {
         await asegurarBloqueoAprobado(b);
         await registrarSalida(b, 'Reemplazado');
@@ -605,7 +628,7 @@ async function updatePostulanteField(id, field, val) {
 async function removePostulante(id) {
     const p = postulantesById.get(id);
     const v = vacanteDe(id);
-    if (!(await confirmar(`¿Eliminar a ${nombrePostulante(p)} de la base?${v ? ` En ${v.numero} quedan cargados sus datos (sin vínculo a la base).` : ''} Esta acción no se puede deshacer.`))) return;
+    if (!(await confirmar(`¿Eliminar a ${nombrePostulante(p)} de la base?${v ? ` En ${v.ajena ? 'una vacante de otro selector' : v.numero} quedan cargados sus datos (sin vínculo a la base).` : ''} Esta acción no se puede deshacer.`))) return;
     const { error } = await sb.from('seleccion_postulantes').delete().eq('id', id);
     if (error) { toast('Error al eliminar: ' + msgError(error), true); return; }
     postulantes = postulantes.filter(x => x.id !== id);

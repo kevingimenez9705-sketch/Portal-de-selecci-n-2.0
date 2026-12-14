@@ -1046,3 +1046,8 @@ details.desp[open] > summary { margin-bottom: 8px; }
 details.desp > summary:hover { border-color: var(--calm-accent, #6d28d9); }
 .desp-res { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--muted); }
 .desp-res strong { color: var(--calm-ink); }
+
+/* ── Acceso con código personal de selector (render.js: aplicarAcceso) ── */
+.rol-selector .solo-admin { display: none !important; }
+.topnav-quien { display: flex; align-items: center; gap: 7px; color: #e4dff4; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.vac-chip-ajena { cursor: default; background: #f1f5f9; color: #475569; }

@@ -28,9 +28,22 @@ function prepararApp() {
     fill('p-antecedentes', DOC_OPCIONES, '— Sin dato —');
     renderEncabezadoGrilla();
     renderSelectorChips();
+    aplicarAcceso();
 }
 
+// Selector con código personal: sin Estadísticas, Mapa de equipos, configuración ni importar (styles.css: .solo-admin)
+function aplicarAcceso() {
+    document.body.classList.toggle('rol-selector', !esAdmin());
+    const quien = document.getElementById('acceso-quien');
+    if (quien) {
+        quien.classList.toggle('hidden', esAdmin());
+        quien.innerHTML = esAdmin() ? '' : `${avatarHtml(miSelector, 'avatar-filtro')}<span>${esc(miSelector)}</span>`;
+    }
+}
+const VISTAS_ADMIN = ['stats', 'equipos'];
+
 function showView(v) {
+    if (!esAdmin() && VISTAS_ADMIN.includes(v)) v = 'vacantes';
     vistaActual = v;
     ['vacantes', 'base', 'stats', 'equipos'].forEach(id => document.getElementById('view-' + id).classList.toggle('hidden', id !== v));
     document.querySelectorAll('#menu-vistas [id^="nav-"]').forEach(b => b.classList.toggle('active', b.id === 'nav-' + v));
@@ -266,7 +279,8 @@ function celda(b, c) {
     const v = b[c.f];
     const on = `onchange="updateField(${b.id},'${c.f}',this.value)"`;
     switch (c.tipo) {
-        case 'selector': return `<select class="celda" ${on}>${optionsHtml(selectores(), v, '—')}</select>`;
+        case 'selector': return esAdmin() ? `<select class="celda" ${on}>${optionsHtml(selectores(), v, '—')}</select>`
+            : `<select class="celda" disabled title="Solo con el código del equipo">${optionsHtml([v].filter(Boolean), v, '—')}</select>`;
         case 'select':
             // Puestos de jerarquía (encargado, gerente, entrenador): letra resaltada
             if (c.f === 'puesto') return `<select class="celda${PUESTOS_JERARQUIA.includes(v) ? ' puesto-jerarquia' : ''}" ${on}>${optionsHtml(c.ops, v, '—')
@@ -482,8 +496,9 @@ function renderDetalle(id) {
 //  BASE DE POSTULANTES
 // ══════════════════════════════════════════════
 // También las limpiadas del tablero: quien ingresó sigue figurando como ingresado en la Base
-function vacantesDe(pid) { return todasLasBusquedas().filter(b => b.postulante_id === pid); }
-function vacanteDe(pid) { return busquedas.find(b => b.postulante_id === pid && vacanteAbierta(b)) || null; }
+// y las de otros selectores (busquedasAjenas, solo con código personal)
+function vacantesDe(pid) { return todasLasBusquedas().concat(busquedasAjenas).filter(b => b.postulante_id === pid); }
+function vacanteDe(pid) { return busquedas.concat(busquedasAjenas.filter(b => !b.archivada)).find(b => b.postulante_id === pid && vacanteAbierta(b)) || null; }
 function disponibilidad(p) {
     const vs = vacantesDe(p.id);
     if (vs.some(b => b.estado === 'COMUNICADO' || cubierta(b))) return 'Ingresó';
@@ -592,7 +607,10 @@ function renderPostulanteRow(p, disp, libres) {
             <div style="margin-top:4px"><span class="tag ${dispClass}">${disp}</span></div>
             <textarea class="inline-input" rows="2" style="margin-top:4px" placeholder="Observaciones…" onchange="updatePostulanteField(${p.id},'observaciones',this.value)">${esc(p.observaciones)}</textarea>
         </td>
-        <td>${vs.length ? vs.map(b => `
+        <td>${vs.length ? vs.map(b => b.ajena ? `
+            <span class="vac-chip vac-chip-ajena ${cubierta(b) ? 'cand-ok' : ''}" title="La lleva otro selector">
+                <strong>Otro selector</strong><br><span>${esc(b.estado || 'Sin estado')}</span>
+            </span>` : `
             <button class="vac-chip ${cubierta(b) ? 'cand-ok' : ''}" data-num="${esc(b.numero)}" onclick="verEnPipeline(this.dataset.num)" title="Ver la vacante">
                 <strong>${esc(b.numero)}</strong> · ${esc(b.local)}<br><span>${esc(b.estado || 'Sin estado')}</span>
             </button>`).join('') : '<span class="tip">Sin vacantes</span>'}</td>
@@ -617,7 +635,8 @@ function openNuevaBusqueda() {
     document.getElementById('n-jornada').value = 'ROTATIVO';
     document.getElementById('n-inicio').value = today();
     document.getElementById('n-cantidad').value = 1;
-    document.getElementById('n-selector').innerHTML = optionsHtml(selectores(), selectorUnico(), '— Sin asignar —');
+    document.getElementById('n-selector').innerHTML = esAdmin() ? optionsHtml(selectores(), selectorUnico(), '— Sin asignar —')
+        : optionsHtml([miSelector], miSelector);
     openModal('modal-nueva');
 }
 
@@ -732,13 +751,34 @@ async function colocarDesdeModal(pid) {
 }
 function nuevoDesdeColocar() { closeModal('modal-colocar'); openPostulanteModal(null, colocarBid); }
 
-function openEquipoModal() { renderEquipoModal(); openModal('modal-equipo'); setTimeout(() => document.getElementById('eq-nombre').focus(), 50); }
+function openEquipoModal() { renderEquipoModal(); openModal('modal-equipo'); cargarCodigosEquipo(); setTimeout(() => document.getElementById('eq-nombre').focus(), 50); }
+
+// Quiénes ya tienen código personal (null = falta correr sql/acceso_por_selector.sql)
+let codigosEquipo = new Set(), _codigosDisponibles = true;
+async function cargarCodigosEquipo() {
+    const { data, error } = await sb.rpc('seleccion_codigos_cargados');
+    _codigosDisponibles = !error;
+    if (error && error.code !== 'PGRST202') console.warn('Códigos del equipo:', msgError(error));
+    codigosEquipo = new Set(error ? [] : (data || []).map(Number));
+    renderEquipoModal();
+}
+async function definirCodigoMiembro(id) {
+    const m = equipo.find(e => e.id === id);
+    if (!m) return;
+    const nuevo = await pedirTexto(`Código personal de ${m.nombre} (mínimo 8 caracteres). Con él ve solo sus vacantes y la Base, sin Estadísticas.${codigosEquipo.has(id) ? '\nDejalo vacío para quitarle el acceso.' : ''}`);
+    if (nuevo === null) return;
+    if (!nuevo.trim() && !codigosEquipo.has(id)) return;
+    const { data, error } = await sb.rpc('seleccion_definir_codigo_selector', { p_equipo_id: id, nuevo: nuevo.trim() });
+    if (error) { toast('No se guardó: ' + (error.code === 'P0001' ? error.message : msgError(error)), true); return; }
+    toast(`${m.nombre}: ${String(data || 'listo').toLowerCase()} ✓`);
+    cargarCodigosEquipo();
+}
 
 function renderEquipoModal() {
     const box = document.getElementById('equipo-lista');
     if (!box) return;
     box.innerHTML = equipo.length ? `
-        <table class="equipo-table"><thead><tr><th></th><th>Nombre</th><th>Nombre completo</th><th>Foto (link)</th><th>Toma búsquedas</th><th>Color</th><th>Activo</th><th></th></tr></thead>
+        <table class="equipo-table"><thead><tr><th></th><th>Nombre</th><th>Nombre completo</th><th>Foto (link)</th><th>Toma búsquedas</th><th>Color</th><th>Activo</th><th title="Código personal: ve solo sus vacantes">Acceso</th><th></th></tr></thead>
         <tbody>${equipo.map(m => `<tr class="${m.activo ? '' : 'row-locked'}">
             <td>${avatarHtml(m.nombre, 'avatar-equipo')}</td>
             <td><input class="inline-input inline-input-box" value="${esc(m.nombre)}" onchange="updateMiembro(${m.id},'nombre',this.value.trim())"></td>
@@ -747,6 +787,9 @@ function renderEquipoModal() {
             <td style="text-align:center"><input type="checkbox" ${m.es_selector ? 'checked' : ''} onchange="updateMiembro(${m.id},'es_selector',this.checked)"></td>
             <td><input type="color" value="${esc(colorDe(m.nombre))}" onchange="updateMiembro(${m.id},'color',this.value)"></td>
             <td style="text-align:center"><input type="checkbox" ${m.activo ? 'checked' : ''} onchange="updateMiembro(${m.id},'activo',this.checked)"></td>
+            <td>${_codigosDisponibles ? `<button class="btn-sm" style="white-space:nowrap" onclick="definirCodigoMiembro(${m.id})" title="Código personal: entra y ve solo sus vacantes">
+                <i class="fas fa-key" style="font-size:9px"></i> ${codigosEquipo.has(m.id) ? 'Cambiar código' : 'Dar código'}</button>`
+                : '<span class="tip" title="Correr sql/acceso_por_selector.sql en Supabase">Sin configurar</span>'}</td>
             <td><button class="btn-sm btn-danger" onclick="removeMiembro(${m.id})" title="Eliminar"><i class="fas fa-trash" style="font-size:9px"></i></button></td>
         </tr>`).join('')}</tbody></table>` : '<span class="tip">Todavía no hay nadie cargado</span>';
 }

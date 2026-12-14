@@ -25,6 +25,10 @@ if (!window.supabase) {
 // si es el correcto (ver sql/codigo_equipo.sql). El cliente se arma al ingresarlo.
 const CODIGO_KEY = 'portalSeleccion.codigoEquipo';
 let sb = null, codigoEquipo = '';
+// Con el código del equipo se ve todo (admin). Con un código personal (sql/acceso_por_selector.sql) el
+// selector ve solo sus vacantes y la Base: sin Estadísticas, Mapa de equipos ni configuración.
+let rolAcceso = 'admin', miSelector = '';
+const esAdmin = () => rolAcceso !== 'selector';
 function crearCliente(codigo) {
     codigoEquipo = codigo;
     sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
@@ -134,6 +138,7 @@ const COLORES_EQUIPO = ['#6a4c93', '#9b2226', '#ca6702', '#005f73', '#2d6a4f', '
 let busquedas = [];        // vacantes del tablero (cada una con .comentarios)
 let busquedasArchivadas = [];   // las que sacó "Limpiar semana": no se ven en el tablero pero cuentan en Estadísticas
 let postulantes = [];      // base de postulantes
+let busquedasAjenas = [];  // selector: vacantes de otros con alguien colocado (solo postulante y estado)
 let equipo = [];           // seleccion_equipo (lista de selectores)
 let locales = [];          // seleccion_locales: zona, localidad, dirección y razón social de cada local
 let zonasLocalidad = [];   // seleccion_zonas: localidad de residencia → zona y cercanas
