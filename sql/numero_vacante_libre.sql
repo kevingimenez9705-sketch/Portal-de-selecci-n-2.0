@@ -16,7 +16,8 @@ end $$;
 
 alter table public.seleccion_busquedas alter column numero set default public.seleccion_numero_libre_();
 
--- Deja la secuencia por encima del mayor número existente
+-- Deja la secuencia en el mayor número existente (el próximo es ese + 1).
+-- No se usa el valor actual de la secuencia: con la versión vieja (lpad a 3) el loop la
+-- había llevado a 173.712 sin crear nada, y quedaba saltando a SEL-173713.
 select setval('public.seleccion_busquedas_numero_seq',
-    greatest((select last_value from public.seleccion_busquedas_numero_seq),
-             coalesce((select max(substring(numero from '^SEL-(\d+)$')::int) from public.seleccion_busquedas), 0)));
+    greatest(1, coalesce((select max(substring(numero from '^SEL-(\d+)$')::bigint) from public.seleccion_busquedas), 0)));
