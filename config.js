@@ -24,6 +24,7 @@ if (!window.supabase) {
 // No hay usuarios: cada consulta lleva el código del equipo y la base solo responde
 // si es el correcto (ver sql/codigo_equipo.sql). El cliente se arma al ingresarlo.
 const CODIGO_KEY = 'portalSeleccion.codigoEquipo';
+const CODIGO_DIA_KEY = 'portalSeleccion.codigoDia';      // el código vale hasta la medianoche
 let sb = null, codigoEquipo = '';
 // Con el código del equipo se ve todo (admin). Con un código personal (sql/acceso_por_selector.sql) el
 // selector usa todo el portal, pero la pantalla le oculta Estadísticas y las vacantes de otros selectores.
