@@ -31,7 +31,7 @@ function prepararApp() {
     aplicarAcceso();
 }
 
-// Selector con código personal: todo menos Estadísticas y las vacantes de otros (styles.css: .solo-admin)
+// Selector con código personal: todo menos Estadísticas, Equipo y las vacantes de otros (styles.css: .solo-admin)
 function aplicarAcceso() {
     document.body.classList.toggle('rol-selector', !esAdmin());
     const quien = document.getElementById('acceso-quien');
@@ -748,7 +748,7 @@ async function colocarDesdeModal(pid) {
 }
 function nuevoDesdeColocar() { closeModal('modal-colocar'); openPostulanteModal(null, colocarBid); }
 
-function openEquipoModal() { renderEquipoModal(); openModal('modal-equipo'); cargarCodigosEquipo(); setTimeout(() => document.getElementById('eq-nombre').focus(), 50); }
+function openEquipoModal() { if (!esAdmin()) return; renderEquipoModal(); openModal('modal-equipo'); cargarCodigosEquipo(); setTimeout(() => document.getElementById('eq-nombre').focus(), 50); }
 
 // Quiénes ya tienen código personal (null = falta correr sql/acceso_por_selector.sql)
 let codigosEquipo = new Set(), _codigosDisponibles = true;
