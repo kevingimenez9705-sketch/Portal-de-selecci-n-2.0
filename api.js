@@ -1,9 +1,20 @@
 // ══════════════════════════════════════════════
 //  ACCESO CON CÓDIGO DEL EQUIPO + CARGA DE DATOS
 // ══════════════════════════════════════════════
-// El código queda guardado en el navegador: se pide una sola vez por computadora.
-function codigoGuardado() { try { return localStorage.getItem(CODIGO_KEY) || ''; } catch (e) { return ''; } }
-function guardarCodigo(codigo) { try { codigo ? localStorage.setItem(CODIGO_KEY, codigo) : localStorage.removeItem(CODIGO_KEY); } catch (e) { /* modo incógnito: se pide en cada visita */ } }
+// El código queda guardado en el navegador solo por el día: al día siguiente se vuelve a pedir.
+function codigoGuardado() {
+    try { return localStorage.getItem(CODIGO_DIA_KEY) === today() ? localStorage.getItem(CODIGO_KEY) || '' : ''; }
+    catch (e) { return ''; }
+}
+function guardarCodigo(codigo) {
+    try {
+        if (codigo) { localStorage.setItem(CODIGO_KEY, codigo); localStorage.setItem(CODIGO_DIA_KEY, today()); }
+        else { localStorage.removeItem(CODIGO_KEY); localStorage.removeItem(CODIGO_DIA_KEY); }
+    } catch (e) { /* modo incógnito: se pide en cada visita */ }
+}
+// Día en que se validó el código: si la pestaña queda abierta, a la medianoche se vuelve a pedir.
+let _diaDelCodigo = '';
+const codigoVencido = () => !!_diaDelCodigo && _diaDelCodigo !== today();
 
 // Pregunta a la base qué acceso da el código: el del equipo (admin) o el personal de un selector.
 // Devuelve true/false, o lanza si falla la conexión.
@@ -13,12 +24,14 @@ async function codigoValido(codigo) {
     const { data, error } = await sb.rpc('seleccion_mi_acceso');
     if (!error) {
         if (data?.rol === 'selector') { rolAcceso = 'selector'; miSelector = data.selector || ''; }
+        if (data?.ok === true) _diaDelCodigo = today();
         return data?.ok === true;
     }
     // Sin sql/acceso_por_selector.sql todavía: solo existe el código del equipo
     if (error.code !== 'PGRST202') throw error;
     const r = await sb.rpc('seleccion_codigo_ok');
     if (r.error) throw r.error;
+    if (r.data === true) _diaDelCodigo = today();
     return r.data === true;
 }
 
@@ -251,6 +264,7 @@ async function actualizarSolo() {
     if (document.querySelector('.modal-bg:not(.hidden), [role="dialog"]')) return;     // hay algo abierto
     const foco = document.activeElement;
     if (foco && /^(INPUT|SELECT|TEXTAREA)$/.test(foco.tagName)) return;                // está escribiendo
+    if (codigoVencido()) { logout(); return; }                                          // cambió el día: pedir el código
     try {
         const [bs, ps] = await Promise.all([fetchTodo('seleccion_busquedas', BUSQUEDA_SELECT), fetchTodo('seleccion_postulantes')]);
         const firma = JSON.stringify([bs, ps]);
