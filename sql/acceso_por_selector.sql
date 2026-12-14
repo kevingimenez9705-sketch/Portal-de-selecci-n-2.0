@@ -10,6 +10,7 @@
 --    con el del equipo, y el portal le muestra solo sus vacantes y le oculta
 --    Estadísticas. El filtro es de pantalla: la base le responde todo.
 --  · Mientras nadie tenga código personal, el portal funciona igual que antes.
+--  · Los códigos distinguen mayúsculas: "Sur" no es lo mismo que "sur".
 --
 --  CÓMO EJECUTAR: Supabase → ats-gastronomico → SQL Editor → pegá todo y Run.
 --  Para volver atrás: el bloque DESHACER del final.
@@ -83,8 +84,8 @@ begin
         delete from seleccion_codigos where equipo_id = p_equipo_id;
         return 'Código quitado';
     end if;
-    if length(trim(nuevo)) < 8 then
-        raise exception 'El código tiene que tener al menos 8 caracteres';
+    if length(trim(nuevo)) < 3 then
+        raise exception 'El código tiene que tener al menos 3 caracteres';
     end if;
     if exists (select 1 from seleccion_config where codigo_hash = h) then
         raise exception 'No puede ser igual al código del equipo';

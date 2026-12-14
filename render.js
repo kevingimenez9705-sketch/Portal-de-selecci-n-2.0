@@ -762,7 +762,7 @@ async function cargarCodigosEquipo() {
 async function definirCodigoMiembro(id) {
     const m = equipo.find(e => e.id === id);
     if (!m) return;
-    const nuevo = await pedirTexto(`Código personal de ${m.nombre} (mínimo 8 caracteres). Con él ve solo sus vacantes y la Base, sin Estadísticas.${codigosEquipo.has(id) ? '\nDejalo vacío para quitarle el acceso.' : ''}`);
+    const nuevo = await pedirTexto(`Código personal de ${m.nombre} (mínimo 3 caracteres; distingue mayúsculas). Con él ve solo sus vacantes y la Base, sin Estadísticas.${codigosEquipo.has(id) ? '\nDejalo vacío para quitarle el acceso.' : ''}`);
     if (nuevo === null) return;
     if (!nuevo.trim() && !codigosEquipo.has(id)) return;
     const { data, error } = await sb.rpc('seleccion_definir_codigo_selector', { p_equipo_id: id, nuevo: nuevo.trim() });
