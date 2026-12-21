@@ -178,7 +178,11 @@ create or replace function public.altas_vivo(desde text default '2026-12')
 returns jsonb language sql stable security definer set search_path = public as $$
   with b as (
     select ingreso, to_char(date_trunc('week', ingreso)::date + 3, 'YYYY-MM') mes,
-           initcap(split_part(trim(coalesce(selector, '')), ' ', 1)) sel,
+           -- demora en días hábiles (lun-vie) de apertura a primer día, igual que "Total (hd)" del portal
+           case when inicio is not null and inicio <= ingreso then
+             (select count(*)::int from generate_series(inicio + 1, ingreso, interval '1 day') d
+              where extract(isodow from d) < 6) end demora,
+           initcap(split_part(trim(coalesce(selector, '')), ' ', 1)) sel, upper(trim(coalesce(puesto, ''))) puesto,
            upper(trim(coalesce(regional, ''))) regional, upper(trim(coalesce(zonal, ''))) zonal,
            upper(trim(regexp_replace(regexp_replace(coalesce(local, ''),
              '^\s*APERTURA\s+(HAMBURGUESAS\s+)?(EXTREM\s?AS|SABORES)(\s+EXPRESS)?\s+', 'APER ', 'i'),
@@ -189,12 +193,44 @@ returns jsonb language sql stable security definer set search_path = public as $
     where estado = 'COMUNICADO' and ingreso is not null
       -- solo vacantes de semanas cerradas (la semana de carga, igual que cumplimiento_vivo):
       -- las vacantes de la semana en curso entran el lunes siguiente
-      and date_trunc('week', coalesce((creado at time zone 'America/Argentina/Buenos_Aires')::date, ingreso))::date + 7
+      and (date_trunc('week', coalesce((creado at time zone 'America/Argentina/Buenos_Aires')::date, ingreso))::date + 7
           <= (now() at time zone 'America/Argentina/Buenos_Aires')::date
+        -- excepción puntual (21/12/2026): 2 ingresos del 19/12 cargados y cerrados el 21/12
+        or id in (1356, 1357))
   )
   select coalesce(jsonb_agg(jsonb_build_object('selector', sel, 'regional', regional, 'zonal', zonal, 'local', local,
-      'fecha', ingreso, 'mes', mes, 'presente', null, 'marca', marca) order by ingreso, sel), '[]'::jsonb)
+      'fecha', ingreso, 'mes', mes, 'presente', null, 'marca', marca, 'demora', demora, 'puesto', puesto) order by ingreso, sel), '[]'::jsonb)
   from b where mes >= desde;
 $$;
 revoke all on function public.altas_vivo(text) from public;
 grant execute on function public.altas_vivo(text) to anon, authenticated;
+
+
+-- ── detalle_vivo: rechazos del zonal por mes y selector (Tortuguitas, desde dic 2026) ──
+-- El portal no guarda historial de rechazos por vacante: se cuentan los bloqueos
+-- "RECHAZADO ZONAL · <LOCAL>" (semana cerrada, mes del jueves) y se asignan al
+-- selector que más vacantes tiene en ese local. Los rechazos dejados en base no entran.
+create or replace function public.detalle_vivo(desde text default '2026-12')
+returns jsonb language sql stable security definer set search_path = public as $$
+  with r as (
+    select upper(trim(split_part(motivo, '·', 2))) loc,
+           (fecha at time zone 'America/Argentina/Buenos_Aires')::date f
+    from seleccion_bloqueados
+    where motivo ilike 'RECHAZADO ZONAL%' and fecha is not null
+  ), r2 as (
+    select loc, to_char(date_trunc('week', f)::date + 3, 'YYYY-MM') mes from r
+    where date_trunc('week', f)::date + 7 <= (now() at time zone 'America/Argentina/Buenos_Aires')::date
+  ), m as (
+    select distinct on (loc) loc, sel from (
+      select upper(trim(local)) loc, initcap(split_part(trim(selector), ' ', 1)) sel, count(*) n, max(creado) ult
+      from seleccion_busquedas where selector is not null and local is not null group by 1, 2) x
+    order by loc, n desc, ult desc
+  ), agg as (
+    select r2.mes, m.sel selector, count(*)::int n from r2 join m using (loc)
+    where r2.mes >= desde group by 1, 2
+  )
+  select jsonb_build_object('rechazos', coalesce((select jsonb_agg(jsonb_build_object('mes', mes, 'selector', selector, 'n', n)
+    order by mes, selector) from agg), '[]'::jsonb));
+$$;
+revoke all on function public.detalle_vivo(text) from public;
+grant execute on function public.detalle_vivo(text) to anon, authenticated;
