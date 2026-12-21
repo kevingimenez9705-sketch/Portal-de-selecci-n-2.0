@@ -178,6 +178,10 @@ create or replace function public.altas_vivo(desde text default '2026-12')
 returns jsonb language sql stable security definer set search_path = public as $$
   with b as (
     select ingreso, to_char(date_trunc('week', ingreso)::date + 3, 'YYYY-MM') mes,
+           -- demora en días hábiles (lun-vie) de apertura a primer día, igual que "Total (hd)" del portal
+           case when inicio is not null and inicio <= ingreso then
+             (select count(*)::int from generate_series(inicio + 1, ingreso, interval '1 day') d
+              where extract(isodow from d) < 6) end demora,
            initcap(split_part(trim(coalesce(selector, '')), ' ', 1)) sel,
            upper(trim(coalesce(regional, ''))) regional, upper(trim(coalesce(zonal, ''))) zonal,
            upper(trim(regexp_replace(regexp_replace(coalesce(local, ''),
@@ -193,7 +197,7 @@ returns jsonb language sql stable security definer set search_path = public as $
           <= (now() at time zone 'America/Argentina/Buenos_Aires')::date
   )
   select coalesce(jsonb_agg(jsonb_build_object('selector', sel, 'regional', regional, 'zonal', zonal, 'local', local,
-      'fecha', ingreso, 'mes', mes, 'presente', null, 'marca', marca) order by ingreso, sel), '[]'::jsonb)
+      'fecha', ingreso, 'mes', mes, 'presente', null, 'marca', marca, 'demora', demora) order by ingreso, sel), '[]'::jsonb)
   from b where mes >= desde;
 $$;
 revoke all on function public.altas_vivo(text) from public;
