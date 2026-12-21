@@ -18,11 +18,16 @@ function esc(v) {
 }
 
 // No guardar fechas con año inválido (scroll accidental sobre el input, edición a medias).
-function fechaValida(val) {
+// desde/hasta: rango de años aceptado (por defecto, fechas de gestión 2000–2100).
+function fechaValida(val, desde = 2000, hasta = 2100) {
     if (!val) return true;
     const m = /^(\d{4})-\d{2}-\d{2}$/.exec(val);
     if (!m) return true;
-    return +m[1] >= 2000 && +m[1] <= 2100;
+    return +m[1] >= desde && +m[1] <= hasta;
+}
+// Fecha de nacimiento: entre 1920 y el año actual (antes pedía desde 2000 y rechazaba a casi todos).
+function nacimientoValido(val) {
+    return fechaValida(val, 1920, new Date().getFullYear());
 }
 
 // El scroll del mouse sobre un input de fecha/número con foco le cambiaba el valor.

@@ -604,7 +604,8 @@ async function savePostulante() {
     row.cuil = row.cuil ? row.cuil.replace(/\D/g, '') : null;
     if (!row.nombre) { toast('Ingresá el nombre', true); return; }
     if (!row.estado) row.estado = 'Aprobado';
-    if (!fechaValida(row.fecha_nacimiento) || !fechaValida(row.fecha_entrevista)) { toast('Hay una fecha inválida', true); return; }
+    if (!nacimientoValido(row.fecha_nacimiento)) { toast('La fecha de nacimiento no es válida', true); return; }
+    if (!fechaValida(row.fecha_entrevista)) { toast('La fecha de la entrevista no es válida', true); return; }
 
     const q = id ? sb.from('seleccion_postulantes').update(row).eq('id', id) : sb.from('seleccion_postulantes').insert(row);
     const { data, error } = await q.select();
