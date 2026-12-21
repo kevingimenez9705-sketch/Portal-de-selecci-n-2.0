@@ -193,8 +193,10 @@ returns jsonb language sql stable security definer set search_path = public as $
     where estado = 'COMUNICADO' and ingreso is not null
       -- solo vacantes de semanas cerradas (la semana de carga, igual que cumplimiento_vivo):
       -- las vacantes de la semana en curso entran el lunes siguiente
-      and date_trunc('week', coalesce((creado at time zone 'America/Argentina/Buenos_Aires')::date, ingreso))::date + 7
+      and (date_trunc('week', coalesce((creado at time zone 'America/Argentina/Buenos_Aires')::date, ingreso))::date + 7
           <= (now() at time zone 'America/Argentina/Buenos_Aires')::date
+        -- excepción puntual (21/12/2026): 2 ingresos del 19/12 cargados y cerrados el 21/12
+        or id in (1356, 1357))
   )
   select coalesce(jsonb_agg(jsonb_build_object('selector', sel, 'regional', regional, 'zonal', zonal, 'local', local,
       'fecha', ingreso, 'mes', mes, 'presente', null, 'marca', marca, 'demora', demora) order by ingreso, sel), '[]'::jsonb)
