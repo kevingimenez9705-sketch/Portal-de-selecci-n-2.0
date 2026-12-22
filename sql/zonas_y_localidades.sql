@@ -21,3 +21,7 @@ update public.seleccion_locales l set zona = v.zona
 
 update public.seleccion_locales set zona = 'CABA', localidad = 'Villa Crespo'
  where local = 'SABORES VILLA CRESPO' and localidad is null;
+
+-- Extremas Córdoba: "Interior" → Lejanos, como Sabores Córdoba
+update public.seleccion_locales set zona = 'Lejanos'
+ where local = 'EXTREMAS CORDOBA' and zona = 'Interior';
