@@ -29,7 +29,7 @@ const MAPA_COORDS = (() => {
         'Lavalle': [-58.380, -34.602], 'Lugano': [-58.473, -34.676], 'Mataderos': [-58.502, -34.660], 'Obelisco': [-58.3816, -34.6037],
         'Once': [-58.406, -34.609], 'Palermo': [-58.430, -34.588], 'Parque Chacabuco': [-58.437, -34.635], 'Pompeya': [-58.415, -34.650],
         'Pueyrredón': [-58.400, -34.604], 'Recoleta': [-58.393, -34.588], 'Retiro': [-58.375, -34.592], 'Tucumán': [-58.385, -34.601],
-        'Villa del Parque': [-58.490, -34.605], 'Villa Real': [-58.525, -34.620], 'Villa Urquiza': [-58.485, -34.573], 'Villa Soldati': [-58.445, -34.665],
+        'Villa del Parque': [-58.490, -34.605], 'Villa Crespo': [-58.443, -34.599], 'Villa Real': [-58.525, -34.620], 'Villa Urquiza': [-58.485, -34.573], 'Villa Soldati': [-58.445, -34.665],
         'Adolfo Sourdeaux': [-58.660, -34.500], 'Bella Vista': [-58.690, -34.560], 'Benavídez': [-58.700, -34.410], 'Boulogne': [-58.570, -34.500],
         'Del Viso': [-58.795, -34.450], 'Don Torcuato': [-58.620, -34.493], 'El Talar': [-58.655, -34.468], 'Escobar': [-58.795, -34.350],
         'Garín': [-58.760, -34.420], 'General Pacheco': [-58.640, -34.460], 'Gran Bourg': [-58.725, -34.490], 'José C. Paz': [-58.770, -34.515],
@@ -46,15 +46,16 @@ const MAPA_COORDS = (() => {
         'Merlo': [-58.728, -34.665], 'Moreno': [-58.790, -34.650], 'Morón': [-58.620, -34.653], 'Padua': [-58.700, -34.665],
         'Paso del Rey': [-58.760, -34.650], 'Rafael Castillo': [-58.625, -34.715], 'Ramos Mejía': [-58.565, -34.645], 'San Justo': [-58.560, -34.683],
         'Santos Lugares': [-58.540, -34.600], 'Tapiales': [-58.510, -34.702], 'William Morris': [-58.665, -34.590],
-        'Adrogué': [-58.390, -34.800], 'Avellaneda': [-58.365, -34.662], 'Banfield': [-58.395, -34.745], 'Berazategui': [-58.212, -34.763],
-        'Burzaco': [-58.392, -34.828], 'Claypole': [-58.335, -34.800], 'El Jagüel': [-58.495, -34.825], 'Ezeiza': [-58.523, -34.853],
+        'Adrogué': [-58.390, -34.800], 'Avellaneda': [-58.365, -34.662], 'Banfield': [-58.395, -34.745], 'Berazategui': [-58.212, -34.763], 'Bernal': [-58.281, -34.709],
+        'Burzaco': [-58.392, -34.828], 'Claypole': [-58.335, -34.800], 'El Jagüel': [-58.495, -34.825], 'Ensenada': [-57.910, -34.864], 'Ezeiza': [-58.523, -34.853],
         'Florencio Varela': [-58.276, -34.808], 'Gerli': [-58.380, -34.688], 'Glew': [-58.384, -34.886], 'La Plata': [-57.955, -34.921],
         'Lanús': [-58.392, -34.700], 'Lomas de Zamora': [-58.406, -34.761], 'Monte Grande': [-58.468, -34.818], 'Quilmes': [-58.254, -34.723],
         'Solano': [-58.315, -34.780], 'Temperley': [-58.395, -34.775], 'Tristán Suárez': [-58.565, -34.885], 'Valentin Alsina': [-58.410, -34.672],
         'Wilde': [-58.320, -34.700], 'Campana': [-58.959, -34.163], 'Zárate': [-59.028, -34.098],
         'Córdoba': [-64.183, -31.420], 'Rosario': [-60.639, -32.947], 'Mar del Plata': [-57.556, -38.002], 'Paraná': [-60.529, -31.732],
         'Santa Fe': [-60.700, -31.633], 'San Nicolás': [-60.211, -33.334], 'Lezama': [-57.894, -35.866], 'Pergamino': [-60.573, -33.889],
-        'Tandil': [-59.134, -37.321], 'Villa María': [-63.240, -32.407]
+        'Tandil': [-59.134, -37.321], 'Villa María': [-63.240, -32.407],
+        'San Clemente del Tuyú': [-56.723, -36.357], 'Santa Teresita': [-56.700, -36.541], 'San Bernardo': [-56.680, -36.687], 'Mar de Ajó': [-56.677, -36.722]
     };
     const m = new Map(Object.entries(c).map(([k, v]) => [normTxt(k), v]));
     // Nombres cortos que usan los locales ("SABORES MDQ 3", "EXTREMAS VARELA")
@@ -62,7 +63,7 @@ const MAPA_COORDS = (() => {
      ['RAMOS', 'Ramos Mejía'], ['TALAR', 'El Talar'], ['GRAL RODRIGUEZ', 'General Rodríguez'], ['RODRIGUEZ', 'General Rodríguez'],
      ['POLVORINES', 'Los Polvorines'], ['ALBERTI', 'Manuel Alberti'], ['SAVIO', 'Maquinista Savio'], ['URQUIZA', 'Villa Urquiza'],
      ['PELLEGRINI', 'Obelisco'], ['PTE SAAVEDRA', 'Pte. Saavedra'], ['GRAND BOURG', 'Gran Bourg'], ['JOSE C PAZ', 'José C. Paz'],
-     ['CRUCE CASTELAR', 'Castelar']].forEach(([a, b]) => m.set(a, c[b]));
+     ['CRUCE CASTELAR', 'Castelar'], ['SAN CLEMENTE', 'San Clemente del Tuyú']].forEach(([a, b]) => m.set(a, c[b]));
     return m;
 })();
 const MAPA_ZONA = { CABA: [-58.44, -34.61], NORTE: [-58.62, -34.47], OESTE: [-58.68, -34.65], SUR: [-58.38, -34.78] };
