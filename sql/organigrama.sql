@@ -7,7 +7,7 @@
 --  asignaciones ya no pisa regional/zonal (ver sql/asignaciones.sql): cuando
 --  cambie el organigrama se actualiza esta lista y se vuelve a correr.
 --  Locales que no están en el portal se crean (con dirección A CONFIRMAR) y cada local
---  toma el selector de la mayoría de su zonal.
+--  toma el selector de su zona (Oeste y Lejanos Rafael, Norte Agustina, Sur Albana, CABA Gustavo).
 --
 --  CÓMO EJECUTAR: Supabase → ats-gastronomico → SQL Editor → pegar todo → Run.
 --  Se puede volver a correr sin problema.
@@ -322,18 +322,10 @@ update seleccion_locales s set regional = o.regional
  where s.activo and s.marca = o.marca and s.zonal = o.zonal and s.regional is distinct from o.regional
    and not exists (select 1 from org_ x where x.marca = s.marca and x.local = s.local);
 
--- Selector: cada local toma el selector que tiene la mayoría de los locales de su zonal
--- (locales nuevos sin selector o que cambiaron de zonal).
-with sel_zonal as (
-    select marca, zonal, mode() within group (order by selector) sel
-      from seleccion_locales
-     where activo and selector is not null and zonal is not null
-       and marca in ('Sabores Express', 'Hamburguesas Extremas')
-     group by marca, zonal
-)
-update seleccion_locales s set selector = z.sel
-  from sel_zonal z
- where s.activo and s.marca = z.marca and s.zonal = z.zonal
-   and s.selector is distinct from z.sel;
+-- Selector: según la zona del local, sin importar la marca
+update seleccion_locales s set selector = z.selector
+  from (values ('Oeste', 'Rafael'), ('Lejanos', 'Rafael'), ('Norte', 'Agustina'), ('Sur', 'Albana'), ('CABA', 'Gustavo')) z(zona, selector)
+ where s.activo and s.zona = z.zona and s.marca in ('Sabores Express', 'Hamburguesas Extremas')
+   and s.selector is distinct from z.selector;
 
 commit;
