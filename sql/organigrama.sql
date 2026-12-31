@@ -2,8 +2,8 @@
 --  Organigrama oficial → Mapa de equipos (regional y zonal de cada local)
 -- ──────────────────────────────────────────────────────────────────────────
 --  Fuente: organigramas Sabores Express y Hamburguesas Extremas de Enero 2027
---  (los mismos de data.js en el repo ascensos-). Los de Temporada 2027 van sin
---  regional: el organigrama no lo indica. Desde esta versión la hoja de
+--  (los mismos de data.js en el repo ascensos-), más SABORES SANTA FE 2 (PROVINCIA).
+--  Los de Temporada 2027 no se cargan. Desde esta versión la hoja de
 --  asignaciones ya no pisa regional/zonal (ver sql/asignaciones.sql): cuando
 --  cambie el organigrama se actualiza esta lista y se vuelve a correr.
 --  Locales que no están en el portal se crean (con dirección A CONFIRMAR) y cada local
@@ -156,6 +156,7 @@ insert into org_ values
   ('Sabores Express', 'SABORES ROSARIO 2', 'MARCELO BIURRA', 'GIOVANNA SOLEREZ'),
   ('Sabores Express', 'SABORES ROSARIO 3', 'MARCELO BIURRA', 'GIOVANNA SOLEREZ'),
   ('Sabores Express', 'SABORES SANTA FE (PROVINCIA)', 'MARCELO BIURRA', 'GIOVANNA SOLEREZ'),
+  ('Sabores Express', 'SABORES SANTA FE 2 (PROVINCIA)', 'MARCELO BIURRA', 'GIOVANNA SOLEREZ'),   -- no figura en el organigrama
   ('Sabores Express', 'SABORES PARANA', 'MARCELO BIURRA', 'GIOVANNA SOLEREZ'),
   ('Sabores Express', 'SABORES ROSARIO 4', 'MARCELO BIURRA', 'GIOVANNA SOLEREZ'),   -- próximamente
   ('Sabores Express', 'SABORES CORDOBA', 'MARCELO BIURRA', 'DANIELA FRASSO'),
@@ -190,12 +191,6 @@ insert into org_ values
   ('Sabores Express', 'SABORES SAN JUSTO 1', 'LUCIA VELEZ', 'AGUSTINA SUSSI'),
   ('Sabores Express', 'SABORES SAN JUSTO 2', 'LUCIA VELEZ', 'AGUSTINA SUSSI'),
   ('Sabores Express', 'SABORES SAN JUSTO 3', 'LUCIA VELEZ', 'AGUSTINA SUSSI'),
-  ('Sabores Express', 'SABORES SANTA TERESITA 1', null, 'MICHELLE ALVAREZ'),
-  ('Sabores Express', 'SABORES SANTA TERESITA 2', null, 'MICHELLE ALVAREZ'),
-  ('Sabores Express', 'SABORES SAN CLEMENTE', null, 'MICHELLE ALVAREZ'),
-  ('Sabores Express', 'SABORES SAN BERNARDO 1', null, 'MAGALI SANDOVAL'),
-  ('Sabores Express', 'SABORES SAN BERNARDO 2', null, 'MAGALI SANDOVAL'),
-  ('Sabores Express', 'SABORES MAR DE AJO', null, 'MAGALI SANDOVAL'),
   ('Hamburguesas Extremas', 'EXTREMAS QUILMES', 'FACUNDO ARAMBURO', 'ADRIANA IBARRA'),
   ('Hamburguesas Extremas', 'EXTREMAS WILDE', 'FACUNDO ARAMBURO', 'ADRIANA IBARRA'),
   ('Hamburguesas Extremas', 'EXTREMAS MAR DEL PLATA', 'FACUNDO ARAMBURO', 'ADRIANA IBARRA'),
@@ -292,10 +287,7 @@ insert into org_loc_ values
   ('SABORES ROSARIO 4', 'Rosario', 'Lejanos'), ('SABORES CORDOBA 2', 'Córdoba', 'Lejanos'),
   ('SABORES CORDOBA 3', 'Córdoba', 'Lejanos'), ('SABORES AVELLANEDA', 'Avellaneda', 'Sur'),
   ('SABORES ENSENADA', 'Ensenada', 'Sur'), ('SABORES LA PLATA 5', 'La Plata', 'Sur'),
-  ('EMPANADA MANIA TEMPERLEY', 'Temperley', 'Sur'),
-  ('SABORES SANTA TERESITA 1', 'Santa Teresita', 'Lejanos'), ('SABORES SANTA TERESITA 2', 'Santa Teresita', 'Lejanos'),
-  ('SABORES SAN CLEMENTE', 'San Clemente del Tuyú', 'Lejanos'), ('SABORES SAN BERNARDO 1', 'San Bernardo', 'Lejanos'),
-  ('SABORES SAN BERNARDO 2', 'San Bernardo', 'Lejanos'), ('SABORES MAR DE AJO', 'Mar de Ajó', 'Lejanos');
+  ('EMPANADA MANIA TEMPERLEY', 'Temperley', 'Sur'), ('SABORES SANTA FE 2 (PROVINCIA)', 'Santa Fe', 'Lejanos');
 
 -- "Temperley (MANIA)" del organigrama estaba cargado como Sabores
 update seleccion_locales set local = 'EMPANADA MANIA TEMPERLEY'

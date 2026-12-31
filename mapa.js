@@ -54,8 +54,7 @@ const MAPA_COORDS = (() => {
         'Wilde': [-58.320, -34.700], 'Campana': [-58.959, -34.163], 'Zárate': [-59.028, -34.098],
         'Córdoba': [-64.183, -31.420], 'Rosario': [-60.639, -32.947], 'Mar del Plata': [-57.556, -38.002], 'Paraná': [-60.529, -31.732],
         'Santa Fe': [-60.700, -31.633], 'San Nicolás': [-60.211, -33.334], 'Lezama': [-57.894, -35.866], 'Pergamino': [-60.573, -33.889],
-        'Tandil': [-59.134, -37.321], 'Villa María': [-63.240, -32.407],
-        'San Clemente del Tuyú': [-56.723, -36.357], 'Santa Teresita': [-56.700, -36.541], 'San Bernardo': [-56.680, -36.687], 'Mar de Ajó': [-56.677, -36.722]
+        'Tandil': [-59.134, -37.321], 'Villa María': [-63.240, -32.407]
     };
     const m = new Map(Object.entries(c).map(([k, v]) => [normTxt(k), v]));
     // Nombres cortos que usan los locales ("SABORES MDQ 3", "EXTREMAS VARELA")
@@ -63,7 +62,7 @@ const MAPA_COORDS = (() => {
      ['RAMOS', 'Ramos Mejía'], ['TALAR', 'El Talar'], ['GRAL RODRIGUEZ', 'General Rodríguez'], ['RODRIGUEZ', 'General Rodríguez'],
      ['POLVORINES', 'Los Polvorines'], ['ALBERTI', 'Manuel Alberti'], ['SAVIO', 'Maquinista Savio'], ['URQUIZA', 'Villa Urquiza'],
      ['PELLEGRINI', 'Obelisco'], ['PTE SAAVEDRA', 'Pte. Saavedra'], ['GRAND BOURG', 'Gran Bourg'], ['JOSE C PAZ', 'José C. Paz'],
-     ['CRUCE CASTELAR', 'Castelar'], ['SAN CLEMENTE', 'San Clemente del Tuyú']].forEach(([a, b]) => m.set(a, c[b]));
+     ['CRUCE CASTELAR', 'Castelar']].forEach(([a, b]) => m.set(a, c[b]));
     return m;
 })();
 const MAPA_ZONA = { CABA: [-58.44, -34.61], NORTE: [-58.62, -34.47], OESTE: [-58.68, -34.65], SUR: [-58.38, -34.78] };
