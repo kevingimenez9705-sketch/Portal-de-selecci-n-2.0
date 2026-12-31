@@ -454,6 +454,7 @@ async function addNew() {
     // En Tareas grupales un local pide varias vacantes iguales (una fila por persona):
     // "Cantidad" crea esa misma cantidad de filas de una vez.
     const cantidad = Math.min(20, Math.max(1, parseInt(val('n-cantidad')) || 1));
+    selectorDelLocal();
     const row = {
         marca: val('n-marca'), local: local.toUpperCase(),
         puesto: val('n-puesto') || PUESTOS[0],
@@ -486,7 +487,7 @@ async function reabrir(id) {
     if (!(await confirmar(`¿Reabrir ${orig.puesto} en ${orig.local}? Se crea una vacante nueva, vacía, con los mismos datos de la solicitud.`))) return;
     const nuevaRow = {
         marca: orig.marca, local: orig.local, local_entrenamiento: orig.local_entrenamiento, zona: orig.zona,
-        regional: orig.regional, zonal: orig.zonal, selector: orig.selector, puesto: orig.puesto,
+        regional: orig.regional, zonal: orig.zonal, selector: localDe(orig.local)?.selector || orig.selector, puesto: orig.puesto,
         jornada: orig.jornada, motivo: orig.motivo, inicio: today(), status: 'Proceso', reopened_from: orig.numero
     };
     const { data: nueva, error } = await sb.from('seleccion_busquedas').insert(nuevaRow).select().single();

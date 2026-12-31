@@ -633,8 +633,16 @@ function openNuevaBusqueda() {
     document.getElementById('n-jornada').value = 'ROTATIVO';
     document.getElementById('n-inicio').value = today();
     document.getElementById('n-cantidad').value = 1;
-    document.getElementById('n-selector').innerHTML = optionsHtml(selectores(), esAdmin() ? selectorUnico() : miSelector, '— Sin asignar —');
+    const sel = document.getElementById('n-selector');
+    sel.innerHTML = optionsHtml(selectores(), esAdmin() ? selectorUnico() : miSelector, '— Sin asignar —');
+    delete sel.dataset.manual;
     openModal('modal-nueva');
+}
+// Al elegir el local, el selector sale del Mapa de equipos (salvo que ya se haya elegido uno a mano)
+function selectorDelLocal() {
+    const sel = document.getElementById('n-selector');
+    const asignado = localDe(document.getElementById('n-local').value)?.selector;
+    if (asignado && !sel.dataset.manual && selectores().includes(asignado)) sel.value = asignado;
 }
 
 // id = editar un postulante; bid = crearlo y colocarlo directo en esa vacante

@@ -189,10 +189,10 @@
         <div class="modal-title"><i class="fas fa-plus-circle" style="font-size:13px;opacity:.5;margin-right:6px"></i> Nueva vacante</div>
         <div class="form-row">
             <div class="form-group"><label>Marca</label><select class="form-input" id="n-marca"></select></div>
-            <div class="form-group"><label>Selector</label><select class="form-input" id="n-selector"></select></div>
+            <div class="form-group"><label>Selector</label><select class="form-input" id="n-selector" onchange="this.dataset.manual=1"></select></div>
             <div class="form-group"><label>Regional</label><input class="form-input" id="n-regional" list="dl-regional"></div>
             <div class="form-group"><label>Zonal</label><input class="form-input" id="n-zonal" list="dl-zonal"></div>
-            <div class="form-group"><label>Local</label><input class="form-input" id="n-local" list="dl-local" placeholder="Ej: EXTREMAS CASEROS"></div>
+            <div class="form-group"><label>Local</label><input class="form-input" id="n-local" list="dl-local" placeholder="Ej: EXTREMAS CASEROS" onchange="selectorDelLocal()"></div>
             <div class="form-group"><label>Local entrenamiento</label><input class="form-input" id="n-local-ent" list="dl-local" placeholder="Si entrena en otro local"></div>
             <div class="form-group"><label>Puesto</label><select class="form-input" id="n-puesto"></select></div>
             <div class="form-group"><label>Jornada</label><select class="form-input" id="n-jornada"></select></div>
